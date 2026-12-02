@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { loadAnalysis, analysisYears, emptyTotals, addTo, CAMPAIGNS, type Totals, type CampaignType } from '@/lib/analysis';
+import { loadAnalysis, analysisYears, emptyTotals, addTo, CAMPAIGNS, type Totals, type CampaignType, type AStream } from '@/lib/analysis';
 import { loadBrandColors } from '@/lib/brandPalette';
 import { todayYearMonth } from '@/lib/data';
 import { money } from '@/lib/earnings';
@@ -12,9 +12,19 @@ import PieChart from '@/components/PieChart';
 export const dynamic = 'force-dynamic';
 
 type SP = { y?: string; mf?: string; mt?: string; b?: string; h?: string; p?: string; mx?: string };
-const PLATFORM_LABEL = { tiktok: 'TikTok only', shopee: 'Shopee only', both: 'TikTok & Shopee' } as const;
+const PLATFORM_LABEL = { tiktok: 'TikTok', shopee: 'Shopee' } as const;
+type Plat = keyof typeof PLATFORM_LABEL;
+// On a platform if scheduled there, or if sales were entered there (some sheet rows list one platform
+// but carry GMV on the other), so TikTok + Shopee always add up to the all-platforms total.
+const onPlatform = (s: AStream, p: Plat) => s.platform === p || s.platform === 'both' || (p === 'tiktok' ? s.tt : s.sp) > 0;
+/** A stream seen from one platform: that platform's GMV, and its fee split by GMV (half each if no sales). */
+function platformPart(s: AStream, p: Plat): AStream {
+  const g = p === 'tiktok' ? s.tt : s.sp;
+  const share = s.gmv > 0 ? g / s.gmv : s.platform === 'both' ? 0.5 : 1;
+  return { ...s, tt: p === 'tiktok' ? s.tt : 0, sp: p === 'shopee' ? s.sp : 0, gmv: g, fee: s.fee * share };
+}
 // Chart colours (checked for colour-blind separation and contrast in both themes).
-const PLATFORM_COLOR = { tiktok: '#0891b2', shopee: '#ea580c', both: '#7c3aed' } as const;
+const PLATFORM_COLOR = { tiktok: '#0891b2', shopee: '#ea580c' } as const;
 const CAMPAIGN_COLOR: Record<CampaignType, string> = { dd: '#2563eb', mm: '#d97706', pd: '#db2777' };
 
 /** A collapsible block of the page (open by default). */
@@ -45,9 +55,13 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
 
   const mf = sp.mf ? Number(sp.mf) : null, mt = sp.mt ? Number(sp.mt) : null;
   const metric = sp.mx === 'fee' || sp.mx === 'streams' ? sp.mx : 'gmv';
+  // Platform filter: TikTok = every stream that ran on TikTok, counting only its TikTok GMV (and the
+  // matching share of its fee); Shopee likewise; all platforms = TikTok + Shopee together.
+  const plat = sp.p === 'tiktok' || sp.p === 'shopee' ? sp.p : null;
   const list = all.filter(s =>
     (mf == null || s.month >= mf) && (mt == null || s.month <= mt)
-    && (!sp.b || s.brand === sp.b) && (!sp.h || s.hosts.includes(sp.h)) && (!sp.p || s.platform === sp.p));
+    && (!sp.b || s.brand === sp.b) && (!sp.h || s.hosts.includes(sp.h))
+    && (!plat || onPlatform(s, plat))).map(s => plat ? platformPart(s, plat) : s);
   const colors = await loadBrandColors(all.map(s => s.brand));
   const allBrands = [...new Set(all.map(s => s.brand))].sort();
   const allHosts = [...new Set(all.flatMap(s => s.hosts))].sort();
@@ -76,7 +90,10 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
     const mk = `${s.year}-${String(s.month).padStart(2, '0')}`;
     const m = byMonth.get(mk) || { ...emptyTotals(), year: s.year, month: s.month, brands: new Map() };
     addTo(m, s); m.brands.set(s.brand, (m.brands.get(s.brand) || 0) + s.gmv); byMonth.set(mk, m);
-    const p = byPlatform.get(s.platform) || emptyTotals(); addTo(p, s); byPlatform.set(s.platform, p);
+    for (const pl of ['tiktok', 'shopee'] as const) {
+      if (!onPlatform(s, pl)) continue;
+      const p = byPlatform.get(pl) || emptyTotals(); addTo(p, platformPart(s, pl)); byPlatform.set(pl, p);
+    }
   }
   const top = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '—';
   const months = [...byMonth.values()].sort((a, b) => a.year - b.year || a.month - b.month);
@@ -158,7 +175,7 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
         </label>
         <select name="b" defaultValue={sp.b || ''} aria-label="Brand"><option value="">All brands</option>{allBrands.map(b => <option key={b}>{b}</option>)}</select>
         <select name="h" defaultValue={sp.h || ''} aria-label="Host"><option value="">All hosts</option>{allHosts.map(h => <option key={h}>{h}</option>)}</select>
-        <select name="p" defaultValue={sp.p || ''} aria-label="Platform"><option value="">All platforms</option><option value="tiktok">TikTok only</option><option value="shopee">Shopee only</option><option value="both">TikTok &amp; Shopee</option></select>
+        <select name="p" defaultValue={sp.p || ''} aria-label="Platform"><option value="">All platforms (TikTok + Shopee)</option><option value="tiktok">TikTok</option><option value="shopee">Shopee</option></select>
         {sp.mx && <input type="hidden" name="mx" value={sp.mx} />}
         <button type="submit" className="primary">Apply</button>
         {filtered && <Link href={q({ mf: null, mt: null, b: null, h: null, p: null })} className="small">Clear filters</Link>}
@@ -340,15 +357,15 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
             </div>
           </Section>
 
-          <Section title="Platforms" note="Share of GMV. Hover a slice for streams, GMV per hour and fees.">
+          <Section title="Platforms" note="TikTok GMV vs Shopee GMV. A stream on both platforms counts on each, with its own GMV there. Hover a slice for streams, GMV per hour and fees.">
             <div className="card">
               <PieChart label="Share of GMV by platform" center={{ value: money(tot.gmv).replace(/\.\d\d$/, ''), caption: 'total GMV' }}
-                slices={(['tiktok', 'shopee', 'both'] as const).map(p => {
+                slices={(['tiktok', 'shopee'] as const).map(p => {
                   const a = byPlatform.get(p) || emptyTotals();
                   return {
                     name: PLATFORM_LABEL[p], value: a.gmv, color: PLATFORM_COLOR[p],
                     tip: `${PLATFORM_LABEL[p]}\nGMV ${money(a.gmv)} (${pct(a.gmv, tot.gmv)})\n${a.streams} streams \u00b7 ${money(gph(a))} per hour\nFees ${money(a.fee)}`,
-                    detail: <>{money(a.gmv)} &middot; {a.streams} streams &middot; {money(gph(a))}/h</>,
+                    detail: <>{money(a.gmv)} &middot; {a.streams} streams on {PLATFORM_LABEL[p]} &middot; {money(gph(a))}/h</>,
                   };
                 })} />
             </div>
