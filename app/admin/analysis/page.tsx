@@ -108,12 +108,20 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
   const phase = (): Phase => ({ d1: emptyTotals(), dday: emptyTotals(), both: emptyTotals() });
   const camp: Record<CampaignType, Phase> = { dd: phase(), mm: phase(), pd: phase() };
   const otherMega = emptyTotals(), bau = emptyTotals();
+  // The same, per platform (each stream's own TikTok / Shopee GMV and hours on that platform).
+  const platT = () => ({ tiktok: emptyTotals(), shopee: emptyTotals() });
+  const campPlat: Record<string, ReturnType<typeof platT>> = {};
+  const addPlat = (key: string, st: AStream) => {
+    const t = campPlat[key] || (campPlat[key] = platT());
+    (['tiktok', 'shopee'] as const).forEach(pl => { if (onPlatform(st, pl)) addTo(t[pl], platformPart(st, pl)); });
+  };
   const byCampMonth = new Map<string, { year: number; month: number; t: Record<CampaignType, Phase> }>();
   for (const s of list) {
-    if (!s.mega) { addTo(bau, s); continue; }
+    if (!s.mega) { addTo(bau, s); addPlat('bau', s); continue; }
     if (!s.campaign) { addTo(otherMega, s); continue; }
     const c = s.campaign;
     addTo(camp[c.type][c.phase], s); addTo(camp[c.type].both, s);
+    addPlat(c.type + '-' + c.phase, s);
     const k = `${c.year}-${String(c.month).padStart(2, '0')}`;
     const e = byCampMonth.get(k) || { year: c.year, month: c.month, t: { dd: phase(), mm: phase(), pd: phase() } };
     addTo(e.t[c.type][c.phase], s); addTo(e.t[c.type].both, s);
@@ -257,12 +265,20 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
                     tip: [`${MONTH_NAMES[cm.month]} ${cm.year}`, ...CAMPAIGNS.map(c => `${c.name}: ${money(cm.t[c.type].both.gmv)} (D-1 ${money(cm.t[c.type].d1.gmv)} \u00b7 D-Day ${money(cm.t[c.type].dday.gmv)})`)].join('\n') }))} />
               </div>
               <div className="card">
-                <h3 style={{ marginTop: 0 }}>GMV per hour: D-1 vs D-Day</h3>
-                <BarChart grouped label="GMV per hour, D-1 and D-Day, by campaign"
-                  series={[{ name: 'D-1', color: 'var(--chart-d1)' }, { name: 'D-Day', color: 'var(--chart-dday)' }]}
-                  data={[...CAMPAIGNS.map(c => ({ label: c.name, values: [gph(camp[c.type].d1), gph(camp[c.type].dday)],
-                    tip: `${c.name}\nD-1: ${money(gph(camp[c.type].d1))}/h over ${camp[c.type].d1.streams} streams\nD-Day: ${money(gph(camp[c.type].dday))}/h over ${camp[c.type].dday.streams} streams` })),
-                    { label: 'BAU', values: [gph(bau), 0], tip: `Regular BAU streams\n${money(gph(bau))}/h over ${bau.streams} streams` }]} />
+                <h3 style={{ marginTop: 0 }}>GMV per hour: TikTok vs Shopee, D-1 vs D-Day</h3>
+                <BarChart grouped label="GMV per hour on TikTok and Shopee, for each campaign's D-1 and D-Day, and regular BAU"
+                  series={[{ name: 'TikTok', color: 'var(--chart-tt)' }, { name: 'Shopee', color: 'var(--chart-sp)' }]}
+                  data={[
+                    ...CAMPAIGNS.flatMap(c => (['d1', 'dday'] as const).map(ph => {
+                      const t = campPlat[c.type + '-' + ph] || platT();
+                      const short = c.type.toUpperCase() + (ph === 'd1' ? ' D-1' : ' D-Day');
+                      return { label: short, values: [gph(t.tiktok), gph(t.shopee)],
+                        tip: `${c.name} ${ph === 'd1' ? 'D-1' : 'D-Day'}\nTikTok: ${money(gph(t.tiktok))}/h (${money(t.tiktok.gmv)} over ${r1(t.tiktok.hours)} h)\nShopee: ${money(gph(t.shopee))}/h (${money(t.shopee.gmv)} over ${r1(t.shopee.hours)} h)` };
+                    })),
+                    (() => { const t = campPlat['bau'] || platT(); return { label: 'BAU', values: [gph(t.tiktok), gph(t.shopee)],
+                      tip: `Regular BAU streams\nTikTok: ${money(gph(t.tiktok))}/h (${money(t.tiktok.gmv)} over ${r1(t.tiktok.hours)} h)\nShopee: ${money(gph(t.shopee))}/h (${money(t.shopee.gmv)} over ${r1(t.shopee.hours)} h)` }; })(),
+                  ]} />
+                <p className="small muted" style={{ margin: '6px 0 0' }}>DD = Double Digit, MM = Mid-Month, PD = Payday. Each platform&rsquo;s GMV divided by the hours streamed on it.</p>
               </div>
             </div>
             <div className="table-wrap scroll-y">
