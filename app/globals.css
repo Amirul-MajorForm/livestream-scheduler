@@ -733,3 +733,7 @@ td .down { color: var(--bad); font-weight: 600; }
 .timing-grid .row-note { margin-left: 6px; font-size: 10px; color: var(--text-muted); }
 .timing-best { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 4px; }
 .best-pill { background: var(--accent-light); color: var(--text-primary); border-radius: var(--r-pill); padding: 3px 10px; font-size: 12.5px; }
+.timing-block { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.timing-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.timing-head h3 { margin: 0; font-size: 15px; }
+.card .sales-filters { margin: 14px 0 0; padding: 10px 12px; background: var(--surface-alt); border-radius: var(--r-tile); }

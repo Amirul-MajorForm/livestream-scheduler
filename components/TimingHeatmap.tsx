@@ -1,12 +1,12 @@
 import { money } from '@/lib/earnings';
 
 /**
- * When do streams sell? Two heatmaps of the streams in view: weekday x time slot, and date of the
- * month x time slot, coloured by the chosen measure (one hue, darker = more). GMV per hour and per
+ * When do streams sell? Weekday x time-slot heatmaps of the streams in view, coloured by the chosen
+ * measure (one hue, darker = more), for all streams and for BAU and Mega separately. GMV per hour and per
  * stream only count streams with sales entered. Thin cells (fewer than 3 streams) are faded so a
  * single lucky stream doesn't read as a pattern.
  */
-export interface TStream { date: string; start_min: number; hours: number; gmv: number; entered: boolean }
+export interface TStream { date: string; start_min: number; hours: number; gmv: number; entered: boolean; mega: boolean }
 export type TMetric = 'gph' | 'gmv' | 'gps' | 'streams';
 
 export const SLOTS = ['10AM–12PM', '12–2PM', '2–4PM', '4–6PM', '6–8PM', '8–10PM', '10PM–12MN'];
@@ -68,41 +68,62 @@ function Grid({ rows, cells, rowTotals, colTotals, all, metric, rowLabel, rowNot
   );
 }
 
-export default function TimingHeatmap({ streams, metric }: { streams: TStream[]; metric: TMetric }) {
+/** One weekday x time heatmap with its best slots. */
+function Block({ streams, metric, title, note }: { streams: TStream[]; metric: TMetric; title: string; note?: string }) {
   const wk = DOW.map(() => SLOTS.map(empty)), wkRow = DOW.map(empty);
-  const dm = Array.from({ length: 31 }, () => SLOTS.map(empty)), dmRow = Array.from({ length: 31 }, empty);
   const col = SLOTS.map(empty), all = empty();
   for (const s of streams) {
-    const sl = slotOf(s.start_min), w = dowOf(s.date), d = Number(s.date.slice(8, 10)) - 1;
-    add(wk[w][sl], s); add(wkRow[w], s); add(dm[d][sl], s); add(dmRow[d], s); add(col[sl], s); add(all, s);
+    const sl = slotOf(s.start_min), w = dowOf(s.date);
+    add(wk[w][sl], s); add(wkRow[w], s); add(col[sl], s); add(all, s);
   }
-  // Best weekday + slot combinations (with enough streams to mean something).
   const best = wk.flatMap((r, i) => r.map((c, j) => ({ c, label: `${DOW[i]} ${SLOTS[j]}` })))
     .filter(x => x.c.streams >= MIN_BEST && (metric === 'streams' || x.c.withSales >= MIN_BEST))
     .sort((a, b) => value(b.c, metric) - value(a.c, metric)).slice(0, 3);
-  const mName = metric === 'gph' ? 'GMV per hour' : metric === 'gmv' ? 'total GMV' : metric === 'gps' ? 'GMV per stream' : 'number of streams';
   const fmt = (c: Cell) => metric === 'streams' ? `${c.streams} streams` : money(value(c, metric)) + (metric === 'gph' ? '/h' : '');
   return (
-    <>
-      {best.length > 0 && (
-        <div className="timing-best">
-          <span className="small muted">Best by {mName} (slots with {MIN_BEST}+ streams):</span>
-          {best.map((b, i) => (
-            <span key={b.label} className="best-pill" data-tip={tip(b.label, b.c)}><strong>{i + 1}.</strong> {b.label} &middot; {fmt(b.c)}</span>
-          ))}
-        </div>
+    <div className="timing-block">
+      <div className="timing-head">
+        <h3>{title}</h3>
+        <span className="small muted">
+          {all.streams} streams &middot; {Math.round(all.hours)} h{all.withSales ? <> &middot; GMV {money(all.gmv)} &middot; {money(all.gmv / (all.salesHours || 1))}/h</> : null}
+          {note ? <> &middot; {note}</> : null}
+        </span>
+      </div>
+      {!streams.length ? <p className="muted small">No streams.</p> : (
+        <>
+          {best.length > 0 && (
+            <div className="timing-best">
+              <span className="small muted">Best:</span>
+              {best.map((b, i) => (
+                <span key={b.label} className="best-pill" data-tip={tip(b.label, b.c)}><strong>{i + 1}.</strong> {b.label} &middot; {fmt(b.c)}</span>
+              ))}
+            </div>
+          )}
+          <div className="table-wrap">
+            <Grid rows={DOW} cells={wk} rowTotals={wkRow} colTotals={col} all={all} metric={metric} rowLabel="Day" />
+          </div>
+        </>
       )}
-      <h3>Day of the week &times; time</h3>
-      <div className="table-wrap">
-        <Grid rows={DOW} cells={wk} rowTotals={wkRow} colTotals={col} all={all} metric={metric} rowLabel="Day" />
-      </div>
-      <h3>Date of the month &times; time</h3>
-      <p className="small muted" style={{ marginTop: -4 }}>Shows the sale dates: Double Digit falls on day = month (9.9, 10.10, 11.11), Mid-Month on the 14th&ndash;15th, Payday on the 24th&ndash;25th.</p>
-      <div className="table-wrap scroll-y">
-        <Grid rows={dm.map((_, i) => String(i + 1))} cells={dm} rowTotals={dmRow} colTotals={col} all={all} metric={metric} rowLabel="Date"
-          rowNote={i => (i === 13 || i === 14 ? 'Mid-Month' : i === 23 || i === 24 ? 'Payday' : '')} />
-      </div>
-      <p className="small muted">Faded cells have fewer than {THIN} streams. GMV per hour and per stream count only streams with sales entered. A stream is placed in the 2-hour slot it starts in.</p>
+    </div>
+  );
+}
+
+/**
+ * Weekday x time heatmaps: all streams in view, then BAU and Mega separately (unless the period
+ * filter already narrows it to one of them).
+ */
+export default function TimingHeatmap({ streams, metric, period }: { streams: TStream[]; metric: TMetric; period: 'bau' | 'mega' | null }) {
+  const bau = streams.filter(s => !s.mega), mega = streams.filter(s => s.mega);
+  const mName = metric === 'gph' ? 'GMV per hour' : metric === 'gmv' ? 'total GMV' : metric === 'gps' ? 'GMV per stream' : 'number of streams';
+  return (
+    <>
+      <p className="small muted" style={{ margin: '10px 0 0' }}>
+        Colour and &ldquo;Best&rdquo; show {mName}; best slots need {MIN_BEST}+ streams. Faded cells have fewer than {THIN} streams.
+        GMV per hour and per stream count only streams with sales entered. A stream counts in the 2-hour slot it starts in.
+      </p>
+      {period == null && <Block streams={streams} metric={metric} title="All streams (BAU + Mega)" />}
+      {period !== 'mega' && <Block streams={bau} metric={metric} title="BAU" note="regular days" />}
+      {period !== 'bau' && <Block streams={mega} metric={metric} title="Mega" note="sale days (Double Digit, Mid-Month, Payday and other Mega days)" />}
     </>
   );
 }

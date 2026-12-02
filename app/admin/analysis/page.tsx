@@ -12,7 +12,7 @@ import TimingHeatmap, { type TMetric } from '@/components/TimingHeatmap';
 
 export const dynamic = 'force-dynamic';
 
-type SP = { y?: string; mf?: string; mt?: string; b?: string; h?: string; p?: string; mx?: string; tab?: string; hm?: string };
+type SP = { y?: string; mf?: string; mt?: string; b?: string; h?: string; p?: string; pd?: string; mx?: string; tab?: string; hm?: string };
 const PLATFORM_LABEL = { tiktok: 'TikTok', shopee: 'Shopee' } as const;
 type Plat = keyof typeof PLATFORM_LABEL;
 // On a platform if scheduled there, or if sales were entered there (some sheet rows list one platform
@@ -61,10 +61,13 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
   // Platform filter: TikTok = every stream that ran on TikTok, counting only its TikTok GMV (and the
   // matching share of its fee); Shopee likewise; all platforms = TikTok + Shopee together.
   const plat = sp.p === 'tiktok' || sp.p === 'shopee' ? sp.p : null;
+  // BAU / Mega: Mega = streams tagged Mega; everything else counts as BAU.
+  const period = sp.pd === 'bau' || sp.pd === 'mega' ? sp.pd : null;
   const list = all.filter(s =>
     (mf == null || s.month >= mf) && (mt == null || s.month <= mt)
     && (!sp.b || s.brand === sp.b) && (!sp.h || s.hosts.includes(sp.h))
-    && (!plat || onPlatform(s, plat))).map(s => plat ? platformPart(s, plat) : s);
+    && (!plat || onPlatform(s, plat))
+    && (!period || (period === 'mega') === s.mega)).map(s => plat ? platformPart(s, plat) : s);
   const colors = await loadBrandColors(all.map(s => s.brand));
   const allBrands = [...new Set(all.map(s => s.brand))].sort();
   const allHosts = [...new Set(all.flatMap(s => s.hosts))].sort();
@@ -158,7 +161,30 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
     const s = p.toString();
     return '/admin/analysis' + (s ? '?' + s : '');
   };
-  const filtered = !!(sp.mf || sp.mt || sp.b || sp.h || sp.p);
+  const filtered = !!(sp.mf || sp.mt || sp.b || sp.h || sp.p || sp.pd);
+
+  const filterForm = (
+      <form className="sales-filters" action="/admin/analysis">
+        <select name="y" defaultValue={String(yearSel ?? '')} aria-label="Year">
+          <option value="all">All years{years.length > 1 ? ` (${[...years].sort()[0]}\u2013${[...years].sort().slice(-1)[0]})` : ''}</option>
+          {years.map(y => <option key={y} value={y}>{y}</option>)}
+        </select>
+        <label className="inline small">Months
+          <select name="mf" defaultValue={sp.mf || ''} aria-label="From month"><option value="">Jan</option>{MONTH_NAMES.map((n, i) => <option key={i} value={i}>{n.slice(0, 3)}</option>)}</select>
+          to
+          <select name="mt" defaultValue={sp.mt || ''} aria-label="To month"><option value="">Dec</option>{MONTH_NAMES.map((n, i) => <option key={i} value={i}>{n.slice(0, 3)}</option>)}</select>
+        </label>
+        <select name="b" defaultValue={sp.b || ''} aria-label="Brand"><option value="">All brands</option>{allBrands.map(b => <option key={b}>{b}</option>)}</select>
+        <select name="h" defaultValue={sp.h || ''} aria-label="Host"><option value="">All hosts</option>{allHosts.map(h => <option key={h}>{h}</option>)}</select>
+        <select name="p" defaultValue={sp.p || ''} aria-label="Platform"><option value="">All platforms (TikTok + Shopee)</option><option value="tiktok">TikTok</option><option value="shopee">Shopee</option></select>
+        <select name="pd" defaultValue={sp.pd || ''} aria-label="BAU or Mega"><option value="">BAU + Mega</option><option value="bau">BAU only</option><option value="mega">Mega only</option></select>
+        {sp.mx && <input type="hidden" name="mx" value={sp.mx} />}
+        {sp.tab && <input type="hidden" name="tab" value={sp.tab} />}
+        {sp.hm && <input type="hidden" name="hm" value={sp.hm} />}
+        <button type="submit" className="primary">Apply</button>
+        {filtered && <Link href={q({ mf: null, mt: null, b: null, h: null, p: null, pd: null })} className="small">Clear filters</Link>}
+      </form>
+  );
 
   return (
     <>
@@ -179,25 +205,7 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
           Only {years[0]} is loaded so far. To add {years[0] - 1}, open <Link href="/admin/import">Import</Link> and upload the Master Availability Sheet with &ldquo;All years in the file&rdquo;.
         </div>
       )}
-      <form className="sales-filters" action="/admin/analysis">
-        <select name="y" defaultValue={String(yearSel ?? '')} aria-label="Year">
-          <option value="all">All years{years.length > 1 ? ` (${[...years].sort()[0]}\u2013${[...years].sort().slice(-1)[0]})` : ''}</option>
-          {years.map(y => <option key={y} value={y}>{y}</option>)}
-        </select>
-        <label className="inline small">Months
-          <select name="mf" defaultValue={sp.mf || ''} aria-label="From month"><option value="">Jan</option>{MONTH_NAMES.map((n, i) => <option key={i} value={i}>{n.slice(0, 3)}</option>)}</select>
-          to
-          <select name="mt" defaultValue={sp.mt || ''} aria-label="To month"><option value="">Dec</option>{MONTH_NAMES.map((n, i) => <option key={i} value={i}>{n.slice(0, 3)}</option>)}</select>
-        </label>
-        <select name="b" defaultValue={sp.b || ''} aria-label="Brand"><option value="">All brands</option>{allBrands.map(b => <option key={b}>{b}</option>)}</select>
-        <select name="h" defaultValue={sp.h || ''} aria-label="Host"><option value="">All hosts</option>{allHosts.map(h => <option key={h}>{h}</option>)}</select>
-        <select name="p" defaultValue={sp.p || ''} aria-label="Platform"><option value="">All platforms (TikTok + Shopee)</option><option value="tiktok">TikTok</option><option value="shopee">Shopee</option></select>
-        {sp.mx && <input type="hidden" name="mx" value={sp.mx} />}
-        {sp.tab && <input type="hidden" name="tab" value={sp.tab} />}
-        {sp.hm && <input type="hidden" name="hm" value={sp.hm} />}
-        <button type="submit" className="primary">Apply</button>
-        {filtered && <Link href={q({ mf: null, mt: null, b: null, h: null, p: null })} className="small">Clear filters</Link>}
-      </form>
+      {(tab !== 'timing' || !list.length) && filterForm}
 
       {!list.length ? <div className="card"><p style={{ margin: 0 }}>No streams match. Import or publish schedules, or widen the filters.</p></div> : (
         <>
@@ -223,7 +231,8 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
                   ))}
                 </div>
               </div>
-              <TimingHeatmap metric={heatMetric} streams={list.map(x => ({ date: x.date, start_min: x.start_min, hours: x.hours, gmv: x.gmv, entered: x.entered }))} />
+              {filterForm}
+              <TimingHeatmap metric={heatMetric} period={period} streams={list.map(x => ({ date: x.date, start_min: x.start_min, hours: x.hours, gmv: x.gmv, entered: x.entered, mega: x.mega }))} />
             </div>
           ) : (<>
           {yearsIn.length > 1 && (
