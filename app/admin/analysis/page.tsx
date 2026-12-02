@@ -8,10 +8,11 @@ import SortTable from '@/components/SortTable';
 import BrandPill from '@/components/BrandPill';
 import BarChart from '@/components/BarChart';
 import PieChart from '@/components/PieChart';
+import TimingHeatmap, { type TMetric } from '@/components/TimingHeatmap';
 
 export const dynamic = 'force-dynamic';
 
-type SP = { y?: string; mf?: string; mt?: string; b?: string; h?: string; p?: string; mx?: string };
+type SP = { y?: string; mf?: string; mt?: string; b?: string; h?: string; p?: string; mx?: string; tab?: string; hm?: string };
 const PLATFORM_LABEL = { tiktok: 'TikTok', shopee: 'Shopee' } as const;
 type Plat = keyof typeof PLATFORM_LABEL;
 // On a platform if scheduled there, or if sales were entered there (some sheet rows list one platform
@@ -55,6 +56,8 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
 
   const mf = sp.mf ? Number(sp.mf) : null, mt = sp.mt ? Number(sp.mt) : null;
   const metric = sp.mx === 'fee' || sp.mx === 'streams' ? sp.mx : 'gmv';
+  const tab = sp.tab === 'timing' ? 'timing' : 'overview';
+  const heatMetric: TMetric = sp.hm === 'gmv' || sp.hm === 'gps' || sp.hm === 'streams' ? sp.hm : 'gph';
   // Platform filter: TikTok = every stream that ran on TikTok, counting only its TikTok GMV (and the
   // matching share of its fee); Shopee likewise; all platforms = TikTok + Shopee together.
   const plat = sp.p === 'tiktok' || sp.p === 'shopee' ? sp.p : null;
@@ -166,6 +169,11 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
         </div>
       </div>
 
+      <div className="tabs" role="tablist" aria-label="Analysis view">
+        <Link href={q({ tab: null })} className={tab === 'overview' ? 'on' : ''} role="tab" aria-selected={tab === 'overview'}>Overview</Link>
+        <Link href={q({ tab: 'timing' })} className={tab === 'timing' ? 'on' : ''} role="tab" aria-selected={tab === 'timing'}>Timing heatmap</Link>
+      </div>
+
       {years.length === 1 && (
         <div className="notice info slim">
           Only {years[0]} is loaded so far. To add {years[0] - 1}, open <Link href="/admin/import">Import</Link> and upload the Master Availability Sheet with &ldquo;All years in the file&rdquo;.
@@ -185,6 +193,8 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
         <select name="h" defaultValue={sp.h || ''} aria-label="Host"><option value="">All hosts</option>{allHosts.map(h => <option key={h}>{h}</option>)}</select>
         <select name="p" defaultValue={sp.p || ''} aria-label="Platform"><option value="">All platforms (TikTok + Shopee)</option><option value="tiktok">TikTok</option><option value="shopee">Shopee</option></select>
         {sp.mx && <input type="hidden" name="mx" value={sp.mx} />}
+        {sp.tab && <input type="hidden" name="tab" value={sp.tab} />}
+        {sp.hm && <input type="hidden" name="hm" value={sp.hm} />}
         <button type="submit" className="primary">Apply</button>
         {filtered && <Link href={q({ mf: null, mt: null, b: null, h: null, p: null })} className="small">Clear filters</Link>}
       </form>
@@ -200,6 +210,22 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
             <div className="kpi"><div className="lab">Hosts &middot; brands</div><div className="v">{byHost.size} &middot; {byBrand.size}</div><div className="s">top host: {hostRows[0]?.[0] ?? '—'}</div></div>
           </div>
 
+          {tab === 'timing' ? (
+            <div className="card">
+              <div className="host-sched-head">
+                <div>
+                  <h2 style={{ margin: 0 }}>When streams sell</h2>
+                  <p className="small muted" style={{ margin: '4px 0 0' }}>Every stream in view by the day and the 2-hour slot it ran in. Darker = more. Hover a cell for streams, hours, GMV and GMV per hour.</p>
+                </div>
+                <div className="seg" role="tablist" aria-label="Measure">
+                  {([['gph', 'GMV / hour'], ['gmv', 'Total GMV'], ['gps', 'GMV / stream'], ['streams', 'Streams']] as const).map(([k, l]) => (
+                    <Link key={k} href={q({ hm: k === 'gph' ? null : k })} className={heatMetric === k ? 'on' : ''}>{l}</Link>
+                  ))}
+                </div>
+              </div>
+              <TimingHeatmap metric={heatMetric} streams={list.map(x => ({ date: x.date, start_min: x.start_min, hours: x.hours, gmv: x.gmv, entered: x.entered }))} />
+            </div>
+          ) : (<>
           {yearsIn.length > 1 && (
             <Section title="Year on year" note="Each year in view, then the same months side by side. Use the month filter to compare like-for-like periods.">
               <div className="table-wrap">
@@ -421,6 +447,7 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
               </table>
             </div>
           </Section>
+          </>)}
         </>
       )}
     </>
