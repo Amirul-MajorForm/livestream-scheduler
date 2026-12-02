@@ -523,7 +523,7 @@ function rateFromForm(f: FormData) {
     gmv_min: numOrNull('gmv_min'), gmv_max: numOrNull('gmv_max'),
     base_per_hour: numOrNull('base_per_hour') ?? 0,
     total_comms: pctOf('total_comms'), tiktok_comms: pctOf('tiktok_comms'), shopee_comms: pctOf('shopee_comms'),
-    agency_comms: s(f, 'agency_comms') === '' ? 0.2 : pctOf('agency_comms'),
+    agency_comms: s(f, 'agency_comms') === '' ? 0 : pctOf('agency_comms'), // no agency share by default
     valid_from: s(f, 'valid_from') || null, valid_to: s(f, 'valid_to') || null,
     active: s(f, 'active') !== 'off',
     notes: s(f, 'notes'),

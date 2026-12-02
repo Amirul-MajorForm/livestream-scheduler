@@ -41,8 +41,8 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
           <li><strong>Pick the rate:</strong> same brand; period BAU or Mega (or a rate for <em>All</em>); platform: one platform, both (TikTok &amp; Shopee at once), or a rate for any; and the stream&rsquo;s date inside <em>valid from / to</em>. The most specific rate wins, then the newest.</li>
           <li><strong>GMV per hour</strong> = total GMV &divide; hours (&divide; hours &times; 2 for a both-platforms rate).</li>
           <li><strong>Tier</strong> (Dettol, Durex): the first tier whose &ldquo;to&rdquo; is at or above the GMV per hour. Leave the tier blank for brands without tiers.</li>
-          <li><strong>Base + comms:</strong> (base per hour &times; hours + comms % &times; total GMV) &times; (1 &minus; agency %).<br />
-            <strong>Split comms</strong> (e.g. OATSIDE): (TikTok % &times; TikTok GMV + Shopee % &times; Shopee GMV) &times; (1 &minus; agency %).</li>
+          <li><strong>Base + comms:</strong> base per hour &times; hours + comms % &times; total GMV.<br />
+            <strong>Split comms</strong> (e.g. OATSIDE): TikTok % &times; TikTok GMV + Shopee % &times; Shopee GMV. No agency share is taken off.</li>
         </ol>
         <p className="small muted" style={{ marginBottom: 0 }}>The same formulas as the Master Availability Sheet&rsquo;s Tier, GMV / Hour and Talent Fee columns.</p>
       </details>
@@ -84,7 +84,6 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
           <div className="form-row" style={{ marginTop: 8 }}>
             <label className="field">TikTok % (split)<input name="tiktok_comms" inputMode="decimal" /></label>
             <label className="field">Shopee % (split)<input name="shopee_comms" inputMode="decimal" /></label>
-            <label className="field">Agency %<input name="agency_comms" inputMode="decimal" defaultValue="20" /></label>
           </div>
           <div className="form-row" style={{ marginTop: 8 }}>
             <label className="field">Valid from<input type="date" name="valid_from" /></label>

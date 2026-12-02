@@ -82,11 +82,11 @@ export async function readRatesWorkbook(buf: ArrayBuffer, appBrands: string[] = 
   for (const r of sheetRows(refWs)) {
     const brand = str(r['brand']), label = str(r['version']);
     if (!brand || !label) continue;
-    const total = num(r['total comms']), agency = num(r['agency comms']), base = num(r['talent base']);
+    const total = num(r['total comms']), base = num(r['talent base']);
     const platform = str(r['platform']).toLowerCase();
     const split = platform === 'exception';
     const tt = num(r['tiktok comms']), sp = num(r['shopee comms']);
-    if ((split ? tt == null && sp == null : total == null && base == null) || agency == null) {
+    if (split ? tt == null && sp == null : total == null && base == null) {
       skipped.push(`${brand} ${label}: no usable numbers (${str(r['total comms']) || 'blank'})`);
       continue;
     }
@@ -107,7 +107,7 @@ export async function readRatesWorkbook(buf: ArrayBuffer, appBrands: string[] = 
       total_comms: total ?? 0,
       tiktok_comms: tt ?? 0,
       shopee_comms: sp ?? 0,
-      agency_comms: agency,
+      agency_comms: 0, // talent fees have no agency share taken off (the sheet's Agency Comms column is ignored)
       valid_from: d?.from ?? null,
       valid_to: d?.to ?? null,
       active: !!d,

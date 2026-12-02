@@ -37,7 +37,6 @@ const COLS: Col[] = [
   { key: 'total_comms', label: 'Comms %', kind: 'pct', tip: 'Commission on total GMV', width: 44 },
   { key: 'tiktok_comms', label: 'TT %', kind: 'pct', tip: 'TikTok commission (split comms only)', width: 44 },
   { key: 'shopee_comms', label: 'SP %', kind: 'pct', tip: 'Shopee commission (split comms only)', width: 44 },
-  { key: 'agency_comms', label: 'Agency %', kind: 'pct', tip: 'Agency share taken off the talent fee', width: 44 },
   { key: 'valid_from', label: 'Valid from', kind: 'date', tip: 'First day this rate applies' },
   { key: 'valid_to', label: 'Valid to', kind: 'date', tip: 'Last day this rate applies (blank = open-ended)' },
   { key: 'active', label: 'On', kind: 'select', options: ACTIVE },

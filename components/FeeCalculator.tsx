@@ -33,12 +33,11 @@ export default function FeeCalculator({ rates, brands }: { rates: Rate[]; brands
           <>
             <div><span className="lab">Rate</span>{r.label || 'Unnamed'}{r.tier ? ' · ' + r.tier : ''} <span className="muted small">({r.period}, {r.stream_type === 'any' ? 'any platform' : r.stream_type === 'dual' ? 'both platforms' : 'one platform'})</span></div>
             <div><span className="lab">GMV / hour</span>{money(res.gmvPerHour)}{r.stream_type === 'dual' ? <span className="muted small"> (hours counted twice for a dual stream)</span> : null}</div>
-            <div><span className="lab">Gross</span>
+            <div><span className="lab">Worked out</span>
               {r.method === 'split'
                 ? <>{pctLabel(r.tiktok_comms)} of TikTok + {pctLabel(r.shopee_comms)} of Shopee = {money(res.gross)}</>
                 : <>{money(r.base_per_hour)}/h &times; {res.hours} h + {pctLabel(r.total_comms)} of {money(res.totalGmv)} = {money(res.gross)}</>}
             </div>
-            <div><span className="lab">Agency</span>{pctLabel(r.agency_comms)} = {money(res.agency)}</div>
             <div className="fee"><span className="lab">Talent fee</span>{money(res.fee)}</div>
           </>
         )}

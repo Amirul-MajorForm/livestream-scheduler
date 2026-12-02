@@ -22,7 +22,7 @@ The scheduling engine (`lib/scheduler.ts`) is a direct port of the Apps Script *
 
 - Rate: same brand, period (BAU / Mega, or a rate for All), platform (one, both at once, or any), valid on the stream's date. Most specific wins, then newest.
 - GMV per hour = total GMV / hours (hours x 2 for a both-platforms rate); the tier is the first whose upper bound is at or above it.
-- Base + comms: (base per hour x hours + comms % x total GMV) x (1 - agency %). Split comms: (TikTok % x TikTok GMV + Shopee % x Shopee GMV) x (1 - agency %).
+- Base + comms: base per hour x hours + comms % x total GMV. Split comms: TikTok % x TikTok GMV + Shopee % x Shopee GMV. No agency share is taken off.
 
 Sales are stored against the stream itself (date, time, host, brand, platform), so they survive re-running or re-publishing the schedule; sales for a stream that has since moved are listed separately on the tab.
 

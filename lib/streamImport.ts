@@ -106,7 +106,7 @@ export async function readStreamFile(buf: ArrayBuffer, year: number, ref: {
  * (2026, archives, per-host copies): for each year the tab with the most streams wins, ties going
  * to the preferred tab names.
  */
-export async function readStreamFileYears(buf: ArrayBuffer, years: number[] | 'all', ref: {
+export async function readStreamFileYears(buf: ArrayBuffer, years: number[] | 'all', refs: {
   hosts: { id: number; name: string }[];
   brands: { name: string }[];
 }): Promise<{ year: number; file: StreamFile }[]> {
@@ -136,11 +136,29 @@ export async function readStreamFileYears(buf: ArrayBuffer, years: number[] | 'a
     list = [...found].sort();
   } else list = years;
 
+  // Agency % per brand + rate version from the sheet's Reference tab: the sheet's fees had this taken
+  // off, and the app doesn't, so it is added back to recorded fees.
+  const agency = new Map<string, number>();
+  const ref = wb.worksheets.find(w => w.name.trim().toLowerCase() === 'reference');
+  if (ref) {
+    const h: Record<string, number> = {};
+    // First column of each name: the Revenue Sheet repeats "Agency comms" further right with another meaning.
+    ref.getRow(1).eachCell((c, i) => { const k = text(c.value).toLowerCase(); if (!(k in h)) h[k] = i; });
+    if (h['brand'] && h['version'] && h['agency comms']) {
+      for (let r = 2; r <= ref.rowCount; r++) {
+        const row = ref.getRow(r);
+        const a = money(row.getCell(h['agency comms']).value);
+        const key = text(row.getCell(h['brand']).value).toLowerCase() + '|' + text(row.getCell(h['version']).value);
+        if (a != null && a >= 0 && a < 1 && !agency.has(key)) agency.set(key, a);
+      }
+    }
+  }
+
   const out: { year: number; file: StreamFile }[] = [];
   for (const y of list) {
     let best: StreamFile | null = null;
     for (const { w, head } of candidates) {
-      const res = readSheet(w, head, y, ref);
+      const res = readSheet(w, head, y, refs, agency);
       if (!best || res.streams.length > best.streams.length) best = res;
     }
     if (best) out.push({ year: y, file: best });
@@ -151,7 +169,7 @@ export async function readStreamFileYears(buf: ArrayBuffer, years: number[] | 'a
 function readSheet(ws: ExcelJS.Worksheet, head: NonNullable<ReturnType<typeof headerOf>>, year: number, ref: {
   hosts: { id: number; name: string }[];
   brands: { name: string }[];
-}): StreamFile {
+}, agency: Map<string, number>): StreamFile {
   const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
   const c = head.cols;
   // A merged block (one stream typed over two rows) belongs to its first row only.
@@ -206,6 +224,15 @@ function readSheet(ws: ExcelJS.Worksheet, head: NonNullable<ReturnType<typeof he
     const statusNote = status && !PAY_STATUSES.some(x => x && x.toLowerCase() === status.toLowerCase()) ? `Sheet status: ${status}` : '';
     let fee = money(col(row, 'talent fee'));
     if (fee == null && (tiktokGmv != null || shopeeGmv != null) && (tiktokGmv ?? 0) + (shopeeGmv ?? 0) === 0) fee = 0; // $0 sales: $0 fee (export drops a 0 result)
+    // The sheet's fee is after an agency share; the app takes none off, so add it back.
+    // 2025 tab: its Agency Fees column is exactly that share. 2026 tabs: divide by (1 - the version's agency %).
+    if (fee) {
+      const versionText = text(col(row, 'version'));
+      const agencyFee = !c['total base & comms'] ? money(col(row, 'agency fees')) : null;
+      fee = agencyFee != null ? fee + agencyFee
+        : fee / (1 - (agency.get(brandText.toLowerCase() + '|' + versionText) ?? 0.2));
+      fee = Math.round(fee * 100) / 100;
+    }
     const marker = markerCol ? text(row.getCell(1).value) : '';
     const periodRaw = markerCol ? (marker.toUpperCase() === 'MEGA' ? 'mega' : 'bau') : text(col(row, 'period')).toLowerCase();
     const pay = PAY_STATUSES.find(s => s && s.toLowerCase() === status.toLowerCase()) || '';
