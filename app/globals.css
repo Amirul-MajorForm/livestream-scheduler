@@ -737,3 +737,34 @@ td .down { color: var(--bad); font-weight: 600; }
 .timing-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .timing-head h3 { margin: 0; font-size: 15px; }
 .card .sales-filters { margin: 14px 0 0; padding: 10px 12px; background: var(--surface-alt); border-radius: var(--r-tile); }
+
+/* Schedule table: frozen columns (date, time, host, brand), comments and history */
+.run-scroll { max-height: calc(100vh - 190px); }
+.freeze4 tr:not(.comment-row) > :nth-child(-n+4) { position: sticky; z-index: 2; background: var(--surface); }
+.freeze4 tr:not(.comment-row) > :nth-child(1) { left: 0; min-width: 104px; max-width: 104px; }
+.freeze4 tr:not(.comment-row) > :nth-child(2) { left: 104px; min-width: 104px; max-width: 104px; }
+.freeze4 tr:not(.comment-row) > :nth-child(3) { left: 208px; min-width: 140px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.freeze4 tr:not(.comment-row) > :nth-child(4) { left: 348px; min-width: 150px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; box-shadow: inset -1px 0 0 var(--border-strong); }
+.freeze4 thead tr:not(.comment-row) > th:nth-child(-n+4) { z-index: 6; background: var(--surface-alt); }
+.freeze4 tbody tr.row-confirmed:not(.comment-row) > td:nth-child(-n+4) { background: color-mix(in srgb, var(--good-bg) 45%, var(--surface)); }
+.freeze4 tbody tr:not(.comment-row):hover > td:nth-child(-n+4) { background: var(--surface-hover); }
+.freeze4 tbody tr.row-editing > td:nth-child(-n+4) { background: var(--accent-light); }
+.freeze4 tr.row-editing > td:nth-child(-n+4) input, .freeze4 tr.row-editing > td:nth-child(-n+4) select { max-width: 100%; }
+.freeze4 tr.row-editing > td:nth-child(2) input.hhmm { width: 44px; }
+.comment-cell { max-width: 220px; }
+.comment-link { display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); max-width: 210px; }
+.comment-link:hover { text-decoration: none; color: var(--accent); }
+.comment-link.on { color: var(--accent); }
+.comment-ico { font-size: 12px; filter: grayscale(1); opacity: .7; }
+.comment-n { font-weight: 700; font-size: 11px; background: var(--accent-light); color: var(--accent); border-radius: var(--r-pill); padding: 0 6px; }
+.comment-snip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.hist-cell { width: 28px; text-align: center; }
+.hist-ico { position: relative; display: inline-flex; color: var(--text-muted); cursor: help; padding: 2px; border-radius: var(--r-badge); }
+.hist-ico:hover, .hist-ico:focus { color: var(--accent); background: var(--surface-alt); }
+.hist-dot { position: absolute; top: 0; right: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+tr.comment-row > td { background: color-mix(in srgb, var(--accent-light) 40%, var(--surface)); padding: 10px 14px !important; white-space: normal !important; }
+.comment-panel { max-width: 760px; position: sticky; left: 0; }
+.comment-panel ul { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-direction: column; gap: 8px; }
+.comment-panel li { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-control); padding: 6px 10px; }
+.comment-form textarea { width: 100%; margin-bottom: 6px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

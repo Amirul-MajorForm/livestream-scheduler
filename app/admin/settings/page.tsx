@@ -2,16 +2,19 @@ import { query } from '@/lib/db';
 import { requireAdmin } from '@/lib/auth';
 import Flash from '@/components/Flash';
 import ConfirmButton from '@/components/ConfirmButton';
-import { addBrand, renameBrand, deleteBrand, addRoom, updateRoom, deleteRoom, addAdmin, deleteAdmin } from '../actions';
+import { addBrand, renameBrand, deleteBrand, addRoom, updateRoom, deleteRoom, addAdmin, deleteAdmin, saveStatusEditors } from '../actions';
+import { statusEditors } from '@/lib/streamLog';
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ ok?: string; bad?: string }> }) {
   const sp = await searchParams;
   const me = await requireAdmin();
-  const [brands, rooms, admins] = await Promise.all([
+  const [brands, rooms, admins, editors] = await Promise.all([
     query('SELECT * FROM brands ORDER BY sort_order, name'),
     query('SELECT * FROM rooms ORDER BY sort_order, id'),
     query("SELECT id, email, name FROM users WHERE role = 'admin' ORDER BY email"),
+    statusEditors(),
   ]);
+  const canEditList = editors.includes(me.email.toLowerCase());
   return (
     <>
       <h1>Brands, rooms &amp; team</h1>
@@ -110,6 +113,27 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <label className="field">Password<input name="password" type="text" minLength={8} required autoComplete="off" /></label>
             <div><button type="submit">Add</button></div>
           </form>
+        </div>
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>Who can confirm streams</h2>
+          <p className="small muted">
+            Only these people can change a stream&rsquo;s status (Tentative / Confirmed) on the schedule, one by one or in bulk.
+            Everyone else on the ops team sees the status but can&rsquo;t change it. Matched by login email.
+          </p>
+          <ul style={{ margin: '0 0 10px', paddingLeft: 18 }}>
+            {editors.map(e => {
+              const a = admins.find(x => x.email.toLowerCase() === e);
+              return <li key={e}>{a?.name ? <>{a.name} <span className="small muted">{e}</span></> : e}{a ? '' : <span className="small muted"> (no login yet)</span>}</li>;
+            })}
+          </ul>
+          {canEditList ? (
+            <form action={saveStatusEditors}>
+              <label className="field">Emails, one per line or comma-separated
+                <textarea name="emails" rows={3} defaultValue={editors.join('\n')} />
+              </label>
+              <div style={{ marginTop: 8 }}><button type="submit" className="primary">Save</button></div>
+            </form>
+          ) : <p className="small muted" style={{ margin: 0 }}>Only the people on this list can change it.</p>}
         </div>
       </div>
     </>

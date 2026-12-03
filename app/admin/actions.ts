@@ -9,6 +9,7 @@ import { runAndSave, importDataset, monthLabel } from '@/lib/data';
 import { parseWorkbook } from '@/lib/workbook';
 import { parsePlatforms } from '@/lib/scheduler';
 import { parsePctInput, parseTimeInput } from '@/lib/format';
+import { streamKey, streamRow, logStream, rekey, describeChange, canSetStatus } from '@/lib/streamLog';
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
 const n = (f: FormData, k: string) => { const v = s(f, k); return v === '' ? null : Number(v); };
@@ -221,8 +222,9 @@ export async function duplicateRun(f: FormData) {
 }
 
 export async function updateStream(f: FormData) {
-  await requireAdmin();
+  const user = await requireAdmin();
   const runId = n(f, 'runId'), hostId = n(f, 'hostId');
+  const before = await streamRow(Number(n(f, 'id')), Number(runId));
   const host = hostId ? await one('SELECT name FROM hosts WHERE id = $1', [hostId]) : null;
   const start = parseTimeInput(f.get('start'));
   let end = parseTimeInput(f.get('end'));
@@ -236,14 +238,46 @@ export async function updateStream(f: FormData) {
     WHERE id=$1 AND run_id=$8 AND status = 'tentative' RETURNING id`,
     [n(f, 'id'), hostId, host?.name ?? '', s(f, 'room'), s(f, 'date'), start, end, runId, brand, platform, period, period === 'MEGA' ? s(f, 'sale') : '']);
   if (!done.length) back(`/admin/runs/${runId}#s${n(f, 'id')}`, 'This stream is confirmed. Set it back to Tentative before editing.', 'bad');
+  const after = await streamRow(Number(n(f, 'id')), Number(runId));
+  if (before && after) {
+    await rekey(before.month_id, streamKey(before), streamKey(after));
+    await logStream(after.month_id, streamKey(after), runId, 'Edited', describeChange(before, after), user.email);
+  }
   back(`/admin/runs/${runId}#s${n(f, 'id')}`, 'Stream updated');
 }
 
 export async function deleteStream(f: FormData) {
-  await requireAdmin();
+  const user = await requireAdmin();
+  const before = await streamRow(Number(n(f, 'id')), Number(n(f, 'runId')));
   const done = await query(`DELETE FROM scheduled_streams WHERE id = $1 AND run_id = $2 AND status = 'tentative' RETURNING id`, [n(f, 'id'), n(f, 'runId')]);
   if (!done.length) back(`/admin/runs/${n(f, 'runId')}`, 'This stream is confirmed. Set it back to Tentative before removing it.', 'bad');
+  if (before) await logStream(before.month_id, streamKey(before), n(f, 'runId'), 'Removed', `from this version (${before.host_name || 'no host'})`, user.email);
   back(`/admin/runs/${n(f, 'runId')}`, 'Stream removed');
+}
+
+/** Adds a comment to a schedule row (kept with the stream across versions). */
+export async function addStreamComment(f: FormData) {
+  const user = await requireAdmin();
+  const runId = n(f, 'runId'), id = n(f, 'id');
+  const body = s(f, 'body').slice(0, 2000);
+  const row = await streamRow(Number(id), Number(runId));
+  const to = returnPath(f, runId);
+  if (!row) back(to, 'That stream is no longer in this version', 'bad');
+  if (!body) back(to + `#s${id}`, 'Write a comment first', 'bad');
+  await query('INSERT INTO stream_comments (month_id, stream_key, body, author) VALUES ($1,$2,$3,$4)', [row.month_id, streamKey(row), body, user.email]);
+  await logStream(row.month_id, streamKey(row), runId, 'Comment', body.length > 120 ? body.slice(0, 117) + '…' : body, user.email);
+  back(to + `#s${id}`, 'Comment added');
+}
+
+/** Who may change stream status: only someone already on the list can change the list. */
+export async function saveStatusEditors(f: FormData) {
+  const user = await requireAdmin();
+  if (!(await canSetStatus(user.email))) back('/admin/settings', 'Only the people who can change stream status can change this list.', 'bad');
+  const emails = [...new Set(s(f, 'emails').split(/[\s,;]+/).map(e => e.trim().toLowerCase()).filter(e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)))];
+  if (!emails.includes(user.email.toLowerCase())) emails.push(user.email.toLowerCase()); // never lock yourself out
+  const { saveSetting } = await import('@/lib/settings');
+  await saveSetting('status_editors', emails, user.id);
+  back('/admin/settings', 'Saved who can change stream status');
 }
 
 /** Where to go back to after a status change: the page the form came from (same run only). */
@@ -253,13 +287,15 @@ function returnPath(f: FormData, runId: number | null) {
 }
 
 export async function setStreamStatus(f: FormData) {
-  await requireAdmin();
+  const user = await requireAdmin();
   const runId = n(f, 'runId'), status = s(f, 'status');
+  if (!(await canSetStatus(user.email))) back(returnPath(f, runId), 'Only the people allowed to confirm streams can change status.', 'bad');
   if (!['tentative', 'confirmed'].includes(status)) back(`/admin/runs/${runId}`, 'Unknown status', 'bad');
-  const row = await one('SELECT host_name FROM scheduled_streams WHERE id = $1 AND run_id = $2', [n(f, 'id'), runId]);
+  const row = await streamRow(Number(n(f, 'id')), Number(runId));
   if (status === 'confirmed' && !row?.host_name) back(returnPath(f, runId), 'Assign a host before confirming this stream.', 'bad');
   await query(`UPDATE scheduled_streams SET status = $3, confirmed_at = CASE WHEN $3 = 'confirmed' THEN now() ELSE NULL END WHERE id = $1 AND run_id = $2`,
     [n(f, 'id'), runId, status]);
+  if (row && row.status !== status) await logStream(row.month_id, streamKey(row), runId, 'Status', `${row.status} → ${status}`, user.email);
   const live = !!(await one('SELECT 1 FROM months WHERE published_run_id = $1', [runId]));
   back(returnPath(f, runId) + `#s${n(f, 'id')}`, status === 'confirmed'
     ? 'Confirmed and locked. ' + (live ? 'The host sees it as confirmed.' : 'Hosts will see it once you publish this version.')
@@ -268,19 +304,23 @@ export async function setStreamStatus(f: FormData) {
 
 /** Confirms (or un-confirms) every stream id posted, e.g. all streams currently shown in the list. Streams without a host are skipped. */
 export async function setManyStatus(f: FormData) {
-  await requireAdmin();
+  const user = await requireAdmin();
   const runId = n(f, 'runId'), status = s(f, 'status');
+  if (!(await canSetStatus(user.email))) back(returnPath(f, runId), 'Only the people allowed to confirm streams can change status.', 'bad');
   const ids = s(f, 'ids').split(',').map(Number).filter(Boolean);
   if (!ids.length || !['tentative', 'confirmed'].includes(status)) back(returnPath(f, runId), 'Nothing to change', 'bad');
-  const rows = await query(`UPDATE scheduled_streams SET status = $3, confirmed_at = CASE WHEN $3 = 'confirmed' THEN now() ELSE NULL END
-    WHERE run_id = $1 AND id = ANY($2) AND status <> $3 AND ($3 = 'tentative' OR host_name <> '') RETURNING id`, [runId, ids, status]);
+  const rows = await query(`UPDATE scheduled_streams s SET status = $3, confirmed_at = CASE WHEN $3 = 'confirmed' THEN now() ELSE NULL END
+    FROM schedule_runs r
+    WHERE r.id = s.run_id AND s.run_id = $1 AND s.id = ANY($2) AND s.status <> $3 AND ($3 = 'tentative' OR s.host_name <> '')
+    RETURNING s.date, s.start_min, s.brand, s.platform, r.month_id`, [runId, ids, status]);
+  for (const r of rows) await logStream(r.month_id, streamKey(r as never), runId, 'Status', `${status === 'confirmed' ? 'tentative' : 'confirmed'} → ${status} (bulk)`, user.email);
   const live = !!(await one('SELECT 1 FROM months WHERE published_run_id = $1', [runId]));
   back(returnPath(f, runId), `${rows.length} stream${rows.length === 1 ? '' : 's'} ${status === 'confirmed' ? 'confirmed' : 'set back to tentative'}.` +
     (status === 'confirmed' && !live ? ' Hosts will see them once you publish this version.' : ''));
 }
 
 export async function addStream(f: FormData) {
-  await requireAdmin();
+  const user = await requireAdmin();
   const runId = n(f, 'runId');
   const start = parseTimeInput(f.get('start'));
   let end = parseTimeInput(f.get('end'));
@@ -292,6 +332,8 @@ export async function addStream(f: FormData) {
   await query(`INSERT INTO scheduled_streams(run_id, date, start_min, end_min, host_id, host_name, brand, period, sale, platform, room, fixed, edited)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,TRUE,TRUE)`,
     [runId, date, start, end, hostId, host?.name ?? '', brand, s(f, 'period').toUpperCase() || 'BAU', s(f, 'sale'), platform, s(f, 'room')]);
+  const run = await one('SELECT month_id FROM schedule_runs WHERE id = $1', [runId]);
+  if (run) await logStream(run.month_id, streamKey({ date, start_min: start!, brand, platform }), runId, 'Added', `by hand (${host?.name || 'no host'})`, user.email);
   back(`/admin/runs/${runId}`, 'Stream added');
 }
 

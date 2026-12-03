@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Fragment } from 'react';
 import { notFound } from 'next/navigation';
 import { query, one } from '@/lib/db';
 import { monthLabel, monthRange } from '@/lib/data';
@@ -13,9 +14,11 @@ import FlagLegend, { FLAG_HELP, SHORT_TAG } from '@/components/FlagLegend';
 import { findIssues } from '@/lib/issues';
 import { getRules } from '@/lib/settings';
 import { brandStats, SESSION_HOURS } from '@/lib/brandStats';
-import { publishRun, unpublishMonth, deleteRun, renameRun, duplicateRun, updateStream, deleteStream, addStream, setStreamStatus, setManyStatus } from '../../actions';
+import { publishRun, unpublishMonth, deleteRun, renameRun, duplicateRun, updateStream, deleteStream, addStream, setStreamStatus, setManyStatus, addStreamComment } from '../../actions';
+import { requireAdmin } from '@/lib/auth';
+import { streamKey, canSetStatus } from '@/lib/streamLog';
 
-type SP = { view?: string; host?: string; brand?: string; show?: string; edit?: string; sort?: string; dir?: string; ok?: string; bad?: string; t?: string };
+type SP = { view?: string; host?: string; brand?: string; show?: string; edit?: string; c?: string; sort?: string; dir?: string; ok?: string; bad?: string; t?: string };
 const PLATFORMS = ['TikTok', 'Shopee', 'TikTok & Shopee'];
 const VIEWS = [['list', 'List'], ['calendar', 'Calendar'], ['grid', 'Room calendar'], ['summary', 'Summary & diagnostics']] as const;
 
@@ -36,6 +39,29 @@ export default async function RunPage({ params, searchParams }: { params: Promis
     query('SELECT p.host_id, lower(b.name) AS brand, p.level FROM host_brand_prefs p JOIN brands b ON b.id = p.brand_id'),
   ]);
   const published = m.published_run_id === run.id;
+
+  // Comments and change history for this month's streams (kept with the stream across versions).
+  const user = await requireAdmin();
+  const [canStatus, commentRows, historyRows, people] = await Promise.all([
+    canSetStatus(user.email),
+    query('SELECT stream_key, body, author, created_at FROM stream_comments WHERE month_id = $1 ORDER BY created_at', [m.id]),
+    query('SELECT stream_key, action, detail, author, created_at FROM stream_history WHERE month_id = $1 ORDER BY created_at DESC', [m.id]),
+    query('SELECT lower(email) AS email, name FROM users'),
+  ]);
+  const nameOf = new Map(people.map(p => [p.email as string, (p.name as string) || (p.email as string)]));
+  const who = (email: string) => nameOf.get((email || '').toLowerCase()) || email || 'someone';
+  const commentsBy = new Map<string, typeof commentRows>();
+  commentRows.forEach(c => commentsBy.set(c.stream_key, [...(commentsBy.get(c.stream_key) || []), c]));
+  const historyBy = new Map<string, typeof historyRows>();
+  historyRows.forEach(h => historyBy.set(h.stream_key, [...(historyBy.get(h.stream_key) || []), h]));
+  const origin = (s: { fixed: boolean; edited: boolean }) =>
+    (run.stats as { imported?: boolean } | null)?.imported ? 'Imported from the sheet' : s.fixed ? 'Pre-planned stream' : 'Placed by the scheduler';
+  const historyTip = (s: any) => {
+    const h = historyBy.get(streamKey(s)) || [];
+    const lines = h.slice(0, 12).map(x => `${fmtDateTime(x.created_at)} \u00b7 ${who(x.author)}\n  ${x.action}: ${x.detail}`);
+    return ['Change history', ...(lines.length ? lines : ['No changes recorded yet.']), (h.length > 12 ? `\u2026 and ${h.length - 12} earlier` : ''),
+      `Origin: ${origin(s)} (${fmtDateTime(run.created_at)})`].filter(Boolean).join('\n');
+  };
   const view = VIEWS.some(v => v[0] === sp.view) ? sp.view! : 'list';
   const hostFilter = sp.host ? Number(sp.host) : null;
   const show = ['flagged', 'nohost', 'edited', 'confirmed', 'tentative'].includes(sp.show || '') ? sp.show! : '';
@@ -238,7 +264,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
           {(hostFilter || show || sp.brand) && <Link href={qs({ host: undefined, show: undefined, brand: undefined })}>Clear</Link>}
           <span className="muted small">{shown.length} of {streams.length} streams</span>
         </form>
-        {shown.some(x => x.status !== 'confirmed' && x.host_name) && (
+        {canStatus && shown.some(x => x.status !== 'confirmed' && x.host_name) && (
           <form action={setManyStatus} className="inline">
             <input type="hidden" name="runId" value={run.id} /><input type="hidden" name="status" value="confirmed" />
             <input type="hidden" name="returnTo" value={qs({})} />
@@ -248,7 +274,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
             </ConfirmButton>
           </form>
         )}
-        {shown.some(x => x.status === 'confirmed') && (
+        {canStatus && shown.some(x => x.status === 'confirmed') && (
           <form action={setManyStatus} className="inline">
             <input type="hidden" name="runId" value={run.id} /><input type="hidden" name="status" value="tentative" />
             <input type="hidden" name="returnTo" value={qs({})} />
@@ -261,8 +287,8 @@ export default async function RunPage({ params, searchParams }: { params: Promis
 
       {view === 'list' && (
         <>
-          <div className="table-wrap sticky-table" data-tour="run-table">
-            <table className="compact one-line">
+          <div className="table-wrap sticky-matrix run-scroll" data-tour="run-table">
+            <table className="compact one-line freeze4">
               <thead>
                 <tr>
                   <SortHeader label="Date" k="date" sort={sort} dir={dir} params={sortParams} />
@@ -273,7 +299,9 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                   <SortHeader label="Platform" k="platform" sort={sort} dir={dir} params={sortParams} />
                   <SortHeader label="Room" k="room" sort={sort} dir={dir} params={sortParams} />
                   <th>Tags</th>
-                  <th data-tip={'Status:\nTentative = may still change. Confirmed = locked in: hosts see it as confirmed, it can\u2019t be edited or removed until set back to Tentative, and re-running the scheduler keeps it.'}>Status</th>
+                  <th data-tip={'Status:\nTentative = may still change. Confirmed = locked in: hosts see it as confirmed, it can\u2019t be edited or removed until set back to Tentative, and re-running the scheduler keeps it.' + (canStatus ? '' : '\nOnly the people allowed to confirm streams can change it.')}>Status</th>
+                  <th>Comments</th>
+                  <th data-tip={'History:\nHover the clock on a row to see every change to that stream: edits, status and comments, by whom and when.'}><span className="sr-only">History</span></th>
                   <th />
                 </tr>
               </thead>
@@ -325,10 +353,11 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                         <span className="small muted">Warnings re-check on save</span>
                       </form>
                     </td>
-                    <td />
+                    <td /><td /><td />
                   </tr>
                 ) : (
-                  <tr key={s.id} id={'s' + s.id} className={s.status === 'confirmed' ? 'row-confirmed' : undefined}>
+                  <Fragment key={s.id}>
+                  <tr id={'s' + s.id} className={s.status === 'confirmed' ? 'row-confirmed' : undefined}>
                     <td className="nw">{fmtDate(s.date)}</td>
                     <td className="nw">{fmtRange(s.start_min, s.end_min)}</td>
                     <td className="nw">{s.host_name || <span className="badge bad tip" tabIndex={0} data-tip={'No host:\n' + (issues.get(s.id)?.find(i => i.tag === 'No host')?.detail || FLAG_HELP['No host'])}>No host</span>}</td>
@@ -348,13 +377,38 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                       ))}
                     </td>
                     <td className="nw">
-                      <form action={setStreamStatus}>
-                        <input type="hidden" name="id" value={s.id} /><input type="hidden" name="runId" value={run.id} />
-                        <input type="hidden" name="returnTo" value={qs({})} />
-                        <AutoSubmitSelect key={s.id + s.status} name="status" defaultValue={s.status} label={`Status of ${s.brand} ${fmtDate(s.date)}`}
-                          className={'status-select ' + s.status}
-                          options={[{ value: 'tentative', label: 'Tentative' }, { value: 'confirmed', label: '\u2713 Confirmed' }]} />
-                      </form>
+                      {canStatus ? (
+                        <form action={setStreamStatus}>
+                          <input type="hidden" name="id" value={s.id} /><input type="hidden" name="runId" value={run.id} />
+                          <input type="hidden" name="returnTo" value={qs({})} />
+                          <AutoSubmitSelect key={s.id + s.status} name="status" defaultValue={s.status} label={`Status of ${s.brand} ${fmtDate(s.date)}`}
+                            className={'status-select ' + s.status}
+                            options={[{ value: 'tentative', label: 'Tentative' }, { value: 'confirmed', label: '\u2713 Confirmed' }]} />
+                        </form>
+                      ) : (
+                        <span className={'badge tip ' + (s.status === 'confirmed' ? 'ok' : 'warn')} tabIndex={0}
+                          data-tip={'Status:\nOnly the people allowed to confirm streams can change this.'}>{s.status === 'confirmed' ? '\u2713 Confirmed' : 'Tentative'}</span>
+                      )}
+                    </td>
+                    <td className="comment-cell">
+                      {(() => {
+                        const list = commentsBy.get(streamKey(s)) || [];
+                        const last = list[list.length - 1];
+                        const open = sp.c === String(s.id);
+                        return (
+                          <Link href={qs(open ? {} : { c: String(s.id) }) + `#s${s.id}`} className={'comment-link' + (open ? ' on' : '')}
+                            data-tip={list.length ? list.slice(-5).map(c => `${who(c.author)}, ${fmtDateTime(c.created_at)}:\n${c.body}`).join('\n\n') : 'Add a comment'}>
+                            <span className="comment-ico" aria-hidden="true">{'\u{1F4AC}'}</span>
+                            {list.length ? <><span className="comment-n">{list.length}</span> <span className="comment-snip">{last.body}</span></> : <span className="muted">Add</span>}
+                          </Link>
+                        );
+                      })()}
+                    </td>
+                    <td className="hist-cell">
+                      <span className="hist-ico tip" tabIndex={0} data-tip={historyTip(s)} aria-label="Change history">
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
+                        {(historyBy.get(streamKey(s)) || []).length > 0 && <span className="hist-dot" />}
+                      </span>
                     </td>
                     <td className="nw">
                       {s.status === 'confirmed' ? (
@@ -370,8 +424,31 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                       )}
                     </td>
                   </tr>
+                  {sp.c === String(s.id) && (
+                    <tr className="comment-row">
+                      <td colSpan={12}>
+                        <div className="comment-panel">
+                          <strong>Comments on {s.brand}, {fmtDate(s.date)} {fmtRange(s.start_min, s.end_min)}</strong>
+                          <ul>
+                            {(commentsBy.get(streamKey(s)) || []).map((c, i) => (
+                              <li key={i}><span className="small muted">{who(c.author)} &middot; {fmtDateTime(c.created_at)}</span><div>{c.body}</div></li>
+                            ))}
+                            {!(commentsBy.get(streamKey(s)) || []).length && <li className="muted small">No comments yet.</li>}
+                          </ul>
+                          <form action={addStreamComment} className="comment-form" key={sp.t || ''}>
+                            <input type="hidden" name="id" value={s.id} /><input type="hidden" name="runId" value={run.id} />
+                            <input type="hidden" name="returnTo" value={qs({ c: String(s.id) })} />
+                            <textarea name="body" rows={2} placeholder="Write a comment (e.g. brand asked to move this to 8PM)" required maxLength={2000} />
+                            <div className="row-actions"><button type="submit" className="primary">Add comment</button><Link href={qs({}) + `#s${s.id}`}>Close</Link></div>
+                          </form>
+                          <p className="small muted" style={{ margin: 0 }}>Comments stay with this stream across versions of the schedule.</p>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 ))}
-                {!shown.length && <tr><td colSpan={10} className="muted">No streams match.</td></tr>}
+                {!shown.length && <tr><td colSpan={12} className="muted">No streams match.</td></tr>}
               </tbody>
             </table>
           </div>

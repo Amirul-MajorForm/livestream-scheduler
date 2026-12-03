@@ -1,0 +1,44 @@
+import { query, one } from './db';
+import { getSetting } from './settings';
+import { fmtDate, fmtRange } from './format';
+
+/** Identifies a stream across schedule versions: date, start time, brand and platform. */
+export const streamKey = (s: { date: string; start_min: number; brand: string; platform: string } | Record<string, any>) =>
+  `${s.date}|${s.start_min}|${String(s.brand).trim().toLowerCase()}|${String(s.platform).trim().toLowerCase()}`;
+
+/** People (by login email) allowed to change a stream's status. */
+export async function statusEditors(): Promise<string[]> {
+  return (await getSetting<string[]>('status_editors', [])).value.map(e => e.trim().toLowerCase()).filter(Boolean);
+}
+export async function canSetStatus(email: string) {
+  return (await statusEditors()).includes(email.trim().toLowerCase());
+}
+
+export async function logStream(monthId: number, key: string, runId: number | null, action: string, detail: string, author: string) {
+  await query('INSERT INTO stream_history (month_id, stream_key, run_id, action, detail, author) VALUES ($1,$2,$3,$4,$5,$6)',
+    [monthId, key, runId, action, detail.slice(0, 1000), author]);
+}
+
+/** A stream row as stored, for logging. */
+export async function streamRow(id: number, runId: number) {
+  return one(`SELECT s.*, r.month_id FROM scheduled_streams s JOIN schedule_runs r ON r.id = s.run_id WHERE s.id = $1 AND s.run_id = $2`, [id, runId]);
+}
+
+/** What changed between two versions of a row, in words. */
+export function describeChange(before: Record<string, any>, after: Record<string, any>) {
+  const out: string[] = [];
+  const when = (x: Record<string, any>) => `${fmtDate(x.date)} ${fmtRange(x.start_min, x.end_min)}`;
+  if (before.date !== after.date || before.start_min !== after.start_min || before.end_min !== after.end_min) out.push(`time ${when(before)} → ${when(after)}`);
+  if ((before.host_name || '') !== (after.host_name || '')) out.push(`host ${before.host_name || 'none'} → ${after.host_name || 'none'}`);
+  for (const [k, label] of [['brand', 'brand'], ['platform', 'platform'], ['period', 'period'], ['sale', 'sale'], ['room', 'room']] as const) {
+    if ((before[k] || '') !== (after[k] || '')) out.push(`${label} ${before[k] || 'none'} → ${after[k] || 'none'}`);
+  }
+  return out.join('; ') || 'no changes';
+}
+
+/** Moves comments and history to a stream's new key after its date, time, brand or platform changed. */
+export async function rekey(monthId: number, from: string, to: string) {
+  if (from === to) return;
+  await query('UPDATE stream_comments SET stream_key = $3 WHERE month_id = $1 AND stream_key = $2', [monthId, from, to]);
+  await query('UPDATE stream_history SET stream_key = $3 WHERE month_id = $1 AND stream_key = $2', [monthId, from, to]);
+}
