@@ -775,8 +775,21 @@ tr.comment-row > td { background: color-mix(in srgb, var(--accent-light) 40%, va
 .room-pill { border-radius: 6px; }
 .room-pill::before { content: ''; width: 7px; height: 7px; border-radius: 2px; background: var(--bc); flex: 0 0 auto; }
 .person-pill { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bc) 55%, transparent); }
-.admin-select { --bc: var(--neutral); font-size: 12px; font-weight: 600; padding: 1px 6px; border-radius: var(--r-pill); max-width: 150px;
-  border: 1px solid color-mix(in srgb, var(--bc) 55%, transparent); background-color: color-mix(in srgb, var(--bc) 15%, var(--surface)); color: var(--text-primary); }
-.admin-select.empty { border-style: dashed; border-color: var(--border-strong); background-color: transparent; color: var(--text-muted); font-weight: 500; }
+.admin-picker { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px; border: 1px solid transparent; border-radius: var(--r-pill);
+  background: transparent; cursor: pointer; font: inherit; color: var(--text-primary); max-width: 260px; }
+.admin-picker:hover, .admin-picker[aria-expanded="true"] { border-color: var(--border-strong); }
+.admin-picker.empty { border: 1px dashed var(--border-strong); color: var(--text-muted); font-size: 12px; padding: 2px 8px; }
+.admin-picker.busy { opacity: .6; }
+.admin-picker .caret { font-size: 10px; color: var(--text-muted); padding: 0 2px; }
+.admin-pop { position: fixed; z-index: 70; width: 240px; padding: 10px; background: var(--surface); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.18); }
+.admin-pop ul { list-style: none; margin: 0; padding: 0; max-height: 200px; overflow: auto; }
+.admin-pop li label { display: flex; align-items: center; gap: 8px; padding: 3px 2px; cursor: pointer; }
+.admin-add { display: flex; gap: 6px; margin-top: 8px; }
+.admin-add input { flex: 1; min-width: 0; font-size: 12.5px; padding: 4px 6px; }
 .copy-field { display: flex; gap: 8px; align-items: center; }
 .copy-field input { flex: 1; min-width: 0; font-family: var(--font-mono, ui-monospace, monospace); font-size: 12.5px; }
+.notice.toast { position: fixed; right: 20px; bottom: 20px; z-index: 60; max-width: min(460px, calc(100vw - 32px)); margin: 0;
+  box-shadow: 0 8px 24px rgba(0,0,0,.18); animation: toast-out 4.5s ease forwards; }
+.notice.toast.bad { animation-duration: 9s; }
+@keyframes toast-out { 0%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(8px); visibility: hidden; } }

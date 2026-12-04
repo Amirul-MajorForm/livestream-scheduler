@@ -14,8 +14,10 @@ import FlagLegend, { FLAG_HELP, SHORT_TAG } from '@/components/FlagLegend';
 import { findIssues } from '@/lib/issues';
 import { getRules } from '@/lib/settings';
 import { brandStats, SESSION_HOURS } from '@/lib/brandStats';
-import { publishRun, unpublishMonth, deleteRun, renameRun, duplicateRun, updateStream, deleteStream, addStream, setStreamStatus, setManyStatus, addStreamComment, setStreamAdmin } from '../../actions';
-import AdminSelect from '@/components/AdminSelect';
+import { publishRun, unpublishMonth, deleteRun, renameRun, duplicateRun, updateStream, deleteStream, addStream, setStreamStatus, setManyStatus, addStreamComment, setStreamAdmins } from '../../actions';
+import AdminPicker from '@/components/AdminPicker';
+import ScrollKeeper from '@/components/ScrollKeeper';
+import { splitAdmins } from '@/lib/admins';
 import { BRAND_PALETTE } from '@/lib/colors';
 import { requireAdmin } from '@/lib/auth';
 import { streamKey, canSetStatus } from '@/lib/streamLog';
@@ -54,7 +56,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
     query(`SELECT DISTINCT admin AS name FROM stream_admins UNION SELECT DISTINCT split_part(trim(name), ' ', 1) FROM users WHERE role = 'admin' AND trim(name) <> ''`),
   ]);
   const adminOf = new Map(adminRows.map(a => [a.stream_key as string, a.admin as string]));
-  const team = [...new Set(adminNames.map(a => String(a.name).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const team = [...new Set(adminNames.flatMap(a => splitAdmins(a.name)))].sort((a, b) => a.localeCompare(b));
   // Colours: rooms by their order in Rooms, admins by name order (rooms start further along the palette so the two read apart).
   // Rooms only seen in imported data (e.g. the sheet's Location) come after the Rooms list, alphabetically.
   const roomNames = [...new Set([...rooms.map(r => String(r.name).toLowerCase()),
@@ -62,6 +64,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   const roomColor = new Map(roomNames.map((r, i) => [r, BRAND_PALETTE[(i + 5) % BRAND_PALETTE.length].edge]));
   const adminColor = new Map(team.map((n, i) => [n.toLowerCase(), BRAND_PALETTE[i % BRAND_PALETTE.length].edge]));
   const adminFor = (x: any) => adminOf.get(streamKey(x)) || '';
+  const adminsFor = (x: any) => splitAdmins(adminFor(x));
   const nameOf = new Map(people.map(p => [p.email as string, (p.name as string) || (p.email as string)]));
   const who = (email: string) => nameOf.get((email || '').toLowerCase()) || email || 'someone';
   const commentsBy = new Map<string, typeof commentRows>();
@@ -116,7 +119,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   if (pe) shown = shown.filter(s => s.period === pe);
   if (pl) shown = shown.filter(s => s.platform === pl);
   if (rm) shown = shown.filter(s => rm === '-' ? !s.room : String(s.room).toLowerCase() === rm.toLowerCase());
-  if (adm) shown = shown.filter(s => adm === '-' ? !adminFor(s) : adminFor(s).toLowerCase() === adm.toLowerCase());
+  if (adm) shown = shown.filter(s => adm === '-' ? !adminFor(s) : adminsFor(s).some(a => a.toLowerCase() === adm.toLowerCase()));
   const filtered = !!(hostFilter || show || sp.brand || st || pe || pl || rm || adm);
   const sortKey: Record<string, (s: any) => string | number> = {
     date: s => s.date + String(s.start_min).padStart(4, '0'),
@@ -175,13 +178,16 @@ export default async function RunPage({ params, searchParams }: { params: Promis
           )}
           <a className="btn" href={`${base}/export`}>Export CSV</a>
           <form action={duplicateRun}><input type="hidden" name="runId" value={run.id} /><button type="submit">Duplicate</button></form>
-          <form action={deleteRun}>
-            <input type="hidden" name="runId" value={run.id} />
-            <ConfirmButton className="danger" message="Delete this version?">Delete</ConfirmButton>
-          </form>
+          {!published && (
+            <form action={deleteRun}>
+              <input type="hidden" name="runId" value={run.id} />
+              <ConfirmButton className="danger" message="Delete this version? This can't be undone.">Delete</ConfirmButton>
+            </form>
+          )}
         </div>
       </div>
-      <Flash sp={sp} />
+      <Flash sp={sp} toast />
+      <ScrollKeeper id={'run-' + run.id} inner=".run-scroll" />
       {published
         ? <div className="notice info slim">This version is live: hosts see it, including any streams you confirm here. Use Duplicate to work on a draft copy.{imported ? ' Imported from the sheet, so the availability and room checks are switched off.' : ''}</div>
         : <div className="notice warn slim">
@@ -390,7 +396,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                         {rooms.map(r => <option key={r.name}>{r.name}</option>)}
                       </select>
                     </td>
-                    <td className="nw">{adminFor(s) ? <span className="person-pill" style={{ '--bc': adminColor.get(adminFor(s).toLowerCase()) } as React.CSSProperties}>{adminFor(s)}</span> : <span className="muted small">No admin</span>}</td>
+                    <td className="nw">{adminsFor(s).length ? adminsFor(s).map(a => <span key={a} className="person-pill" style={{ '--bc': adminColor.get(a.toLowerCase()) } as React.CSSProperties}>{a}</span>) : <span className="muted small">No admin</span>}</td>
                     <td colSpan={2} className="nw">
                       <form id={'f' + s.id} action={updateStream} className="row-actions">
                         <input type="hidden" name="id" value={s.id} /><input type="hidden" name="runId" value={run.id} />
@@ -415,12 +421,8 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                     <td className="nw">{s.platform}</td>
                     <td className="nw">{s.room ? <span className="room-pill" style={{ '--bc': roomColor.get(String(s.room).toLowerCase()) || 'var(--neutral)' } as React.CSSProperties}>{s.room}</span> : <span className="badge bad tip" tabIndex={0} data-tip={'No room:\n' + FLAG_HELP['No room']}>No room</span>}</td>
                     <td className="nw admin-cell">
-                      <form action={setStreamAdmin}>
-                        <input type="hidden" name="id" value={s.id} /><input type="hidden" name="runId" value={run.id} />
-                        <input type="hidden" name="returnTo" value={qs({})} />
-                        <AdminSelect key={s.id + adminFor(s)} value={adminFor(s)} names={team} color={adminColor.get(adminFor(s).toLowerCase())}
-                          label={`Admin for ${s.brand} ${fmtDate(s.date)}`} />
-                      </form>
+                      <AdminPicker runId={run.id} id={s.id} value={adminsFor(s)} team={team} colors={Object.fromEntries(adminColor)} save={setStreamAdmins}
+                        label={`Admins for ${s.brand} ${fmtDate(s.date)}`} />
                     </td>
                     <td className="nw">
                       {canStatus ? (

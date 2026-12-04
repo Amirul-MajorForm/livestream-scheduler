@@ -21,7 +21,7 @@ import { money, splitHosts } from '@/lib/earnings';
 import {
   updateMonthRules, addSaleDay, deleteSaleDay, addCommitment, updateCommitmentQty, deleteCommitment,
   saveSales, removeSale,
-  addPreplanned, deletePreplanned, deletePreplannedMany, updatePreplannedHost, setAvailabilityOpen, runSchedule, deleteMonth, unpublishMonth,
+  addPreplanned, deletePreplanned, deletePreplannedMany, updatePreplannedHost, setAvailabilityOpen, runSchedule, deleteMonth, unpublishMonth, deleteRun, deleteRuns,
 } from '../../actions';
 
 const TABS = [
@@ -477,6 +477,7 @@ async function ScheduleTab({ m }: { m: MonthRow }) {
       [m.id, monthRange(m.year, m.month).start, monthRange(m.year, m.month).end]),
     query('SELECT count(*)::int AS n FROM hosts WHERE active'),
   ]);
+  const drafts = runs.filter(r => r.id !== m.published_run_id);
   return (
     <>
       <div className="card" data-tour="run-scheduler">
@@ -505,27 +506,52 @@ async function ScheduleTab({ m }: { m: MonthRow }) {
           <div><SubmitButton className="primary" pending="Scheduling… (takes a few seconds)">Run scheduler</SubmitButton></div>
         </form>
       </div>
-      <h2>Versions</h2>
+      <div className="page-head" style={{ marginBottom: 8 }}>
+        <h2 style={{ margin: 0 }}>Versions</h2>
+        {drafts.length > 0 && (
+          <div className="row-actions">
+            <form id="bulk-runs" action={deleteRuns}><input type="hidden" name="monthId" value={m.id} /></form>
+            <BulkButton formId="bulk-runs" label="Delete selected" confirmText="Delete {n} draft version(s)? This can't be undone. Comments and history on streams are kept." />
+          </div>
+        )}
+      </div>
       <div className="table-wrap" data-tour="versions">
         <table>
-          <thead><tr><th>Version</th><th>Created</th><th>Result</th><th className="num">Streams</th><th /></tr></thead>
+          <thead><tr><th className="cb">{drafts.length > 0 && <SelectAllBox formId="bulk-runs" />}</th><th>Version</th><th>Created</th><th>Result</th><th className="num">Streams</th><th /></tr></thead>
           <tbody>
             {runs.map(r => (
               <tr key={r.id}>
+                <td className="cb">
+                  {m.published_run_id === r.id
+                    ? <span className="small muted" data-tip={'Published:\nHosts see this version, so it can\u2019t be deleted. Unpublish it or publish another version first.'}>&ndash;</span>
+                    : <input type="checkbox" name="ids" value={r.id} form="bulk-runs" aria-label={`Select ${r.label || 'version #' + r.id}`} />}
+                </td>
                 <td>
                   <Link href={`/admin/runs/${r.id}`}><strong>{r.label || 'Version #' + r.id}</strong></Link>{' '}
                   {m.published_run_id === r.id && <span className="badge accent">Published</span>}
                 </td>
                 <td className="small">{fmtDateTime(r.created_at)}<div className="muted">{r.by_email}</div></td>
                 <td>
-                  <span className={'badge ' + (r.stats.unfulfilled ? 'warn' : 'ok')}>{r.stats.fulfilled} / {r.stats.committed} fulfilled</span>
+                  {r.stats.imported
+                    ? <span className="badge">Imported from the sheet</span>
+                    : <span className={'badge ' + (r.stats.unfulfilled ? 'warn' : 'ok')}>{r.stats.fulfilled} / {r.stats.committed} fulfilled</span>}
                   {r.stats.unhostedPreplanned > 0 && <span className="badge bad"> {r.stats.unhostedPreplanned} unhosted</span>}
                 </td>
                 <td className="num">{r.streams}</td>
-                <td><Link href={`/admin/runs/${r.id}`}>Open</Link></td>
+                <td>
+                  <span className="row-actions">
+                    <Link href={`/admin/runs/${r.id}`}>Open</Link>
+                    {m.published_run_id !== r.id && (
+                      <form action={deleteRun}>
+                        <input type="hidden" name="runId" value={r.id} />
+                        <ConfirmButton className="link danger" message={`Delete ${r.label || 'version #' + r.id}? This can't be undone.`}>Delete</ConfirmButton>
+                      </form>
+                    )}
+                  </span>
+                </td>
               </tr>
             ))}
-            {!runs.length && <tr><td colSpan={5} className="muted">No versions yet.</td></tr>}
+            {!runs.length && <tr><td colSpan={6} className="muted">No versions yet.</td></tr>}
           </tbody>
         </table>
       </div>

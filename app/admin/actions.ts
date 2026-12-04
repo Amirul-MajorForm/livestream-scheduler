@@ -196,9 +196,23 @@ export async function unpublishMonth(f: FormData) {
 
 export async function deleteRun(f: FormData) {
   await requireAdmin();
-  const run = await one('SELECT month_id FROM schedule_runs WHERE id = $1', [n(f, 'runId')]);
+  const run = await one('SELECT r.month_id, m.published_run_id = r.id AS published FROM schedule_runs r JOIN months m ON m.id = r.month_id WHERE r.id = $1', [n(f, 'runId')]);
+  if (!run) back('/admin', 'That version no longer exists', 'bad');
+  if (run.published) back(s(f, 'returnTo') || `/admin/runs/${n(f, 'runId')}`, 'This version is published. Unpublish it (or publish another version) before deleting it.', 'bad');
   await query('DELETE FROM schedule_runs WHERE id = $1', [n(f, 'runId')]);
-  back(`/admin/months/${run!.month_id}?tab=schedule`, 'Version deleted');
+  back(`/admin/months/${run.month_id}?tab=schedule`, 'Version deleted');
+}
+
+/** Deletes several draft versions of a month at once. The published version is never deleted. */
+export async function deleteRuns(f: FormData) {
+  await requireAdmin();
+  const monthId = n(f, 'monthId');
+  const to = `/admin/months/${monthId}?tab=schedule`;
+  const ids = f.getAll('ids').map(Number).filter(Number.isInteger);
+  if (!ids.length) back(to, 'Tick the versions to delete first', 'bad');
+  const done = await query(`DELETE FROM schedule_runs r WHERE r.id = ANY($1::int[]) AND r.month_id = $2
+      AND r.id IS DISTINCT FROM (SELECT published_run_id FROM months WHERE id = $2) RETURNING r.id`, [ids, monthId]);
+  back(to, `Deleted ${done.length} draft version${done.length === 1 ? '' : 's'}` + (done.length < ids.length ? ' (the published version was kept)' : ''));
 }
 
 export async function renameRun(f: FormData) {
@@ -269,17 +283,19 @@ export async function addStreamComment(f: FormData) {
   back(to + `#s${id}`, 'Comment added');
 }
 
-/** Sets who on the team looks after a schedule row (any admin can change it). */
-export async function setStreamAdmin(f: FormData) {
+/**
+ * Sets who looks after a schedule row (any admin can). Called straight from the page, so it returns
+ * a result instead of reloading.
+ */
+export async function setStreamAdmins(runId: number, id: number, names: string[]): Promise<{ ok: boolean; error?: string; admins?: string[] }> {
   const user = await requireAdmin();
-  const runId = n(f, 'runId'), id = n(f, 'id');
-  const admin = s(f, 'admin').replace(/\s+/g, ' ').slice(0, 60);
+  const { joinAdmins, splitAdmins } = await import('@/lib/admins');
+  const value = joinAdmins((Array.isArray(names) ? names : []).map(n => String(n).replace(/\s+/g, ' ').slice(0, 40))).slice(0, 300);
   const row = await streamRow(Number(id), Number(runId));
-  const to = returnPath(f, runId);
-  if (!row) back(to, 'That stream is no longer in this version', 'bad');
-  const prev = await setAdmin(row.month_id, streamKey(row), admin, user.email);
-  if (prev !== admin) await logStream(row.month_id, streamKey(row), runId, 'Admin', `${prev || 'none'} → ${admin || 'none'}`, user.email);
-  back(to + `#s${id}`, admin ? `Admin set to ${admin}` : 'Admin cleared');
+  if (!row) return { ok: false, error: 'That stream is no longer in this version. Reload the page.' };
+  const prev = await setAdmin(row.month_id, streamKey(row), value, user.email);
+  if (prev !== value) await logStream(row.month_id, streamKey(row), Number(runId), 'Admin', `${prev || 'none'} → ${value || 'none'}`, user.email);
+  return { ok: true, admins: splitAdmins(value) };
 }
 
 /** Replaces the team calendar link (the old link stops working). */
