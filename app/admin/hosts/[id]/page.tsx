@@ -48,6 +48,10 @@ export default async function HostPage({ params, searchParams }: { params: Promi
               <label className="field">Max streams per month<input name="max_streams_month" type="number" min={0} defaultValue={h.max_streams_month ?? ''} required /></label>
               <label className="field">Max % of a brand&rsquo;s sessions<input name="max_brand_pct" defaultValue={pct(h.max_brand_pct)} placeholder="40%" required /></label>
             </div>
+            <div className="form-row" style={{ marginTop: 10 }}>
+              <label className="field">Calendar email<input name="email" type="email" defaultValue={h.email} placeholder="for calendar invites" /></label>
+              <label className="field">Phone<input name="phone" defaultValue={h.phone} placeholder="e.g. 9123 4567" /></label>
+            </div>
             <p className="small muted">
               Max % caps how many of one brand&rsquo;s monthly sessions this host can take (e.g. 40% of 22 Blackmores sessions = up to 9).
               Female hosts are steered away from being the only stream in a late slot (6PM onward) where possible.

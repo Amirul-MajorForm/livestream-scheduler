@@ -3,7 +3,7 @@ import { pct } from '@/lib/format';
 import Flash from '@/components/Flash';
 import HostMatrix from '@/components/HostMatrix';
 import { readSort, sortRows } from '@/components/SortHeader';
-import { createHost } from '../actions';
+import { createHost, importHostContacts } from '../actions';
 
 export default async function HostsPage({ searchParams }: { searchParams: Promise<{ ok?: string; bad?: string; sort?: string; dir?: string }> }) {
   const sp = await searchParams;
@@ -39,6 +39,26 @@ export default async function HostsPage({ searchParams }: { searchParams: Promis
         </form>
       </div>
       <Flash sp={sp} />
+      {(() => {
+        const missing = hostRows.filter(h => h.active && !h.email).map(h => h.name);
+        return (
+          <details className="card" open={missing.length > 0 && missing.length === hostRows.filter(h => h.active).length ? true : undefined}>
+            <summary>
+              <strong>Contact details for calendar invites</strong>{' '}
+              <span className="small muted">{hostRows.filter(h => h.active && h.email).length} of {hostRows.filter(h => h.active).length} active hosts have an email
+                {missing.length ? <> &middot; missing: {missing.join(', ')}</> : null}</span>
+            </summary>
+            <form action={importHostContacts} className="form-row" style={{ marginTop: 10 }}>
+              <p className="small muted" style={{ margin: 0, flexBasis: '100%' }}>
+                Upload the Master Availability Sheet (.xlsx: <em>File &rarr; Download &rarr; Microsoft Excel</em>). The app reads the <strong>Emails for GCal</strong> tab
+                (Talent, Email, Contact No.) and fills each host&rsquo;s calendar email and phone. Blank cells don&rsquo;t wipe what&rsquo;s saved. You can also edit them on each host&rsquo;s page.
+              </p>
+              <input type="file" name="file" accept=".xlsx" required />
+              <div><button className="primary" type="submit">Import contacts</button></div>
+            </form>
+          </details>
+        );
+      })()}
       <HostMatrix
         sort={sort} dir={dir}
         brands={brands.map(b => ({ id: b.id, name: b.name }))}

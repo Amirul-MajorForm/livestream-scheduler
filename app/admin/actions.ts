@@ -386,9 +386,12 @@ export async function updateHost(f: FormData) {
   if (brandPct == null || brandPct <= 0) back(path, 'Max % per brand must be above 0%', 'bad');
   if (!platforms) back(path, 'Pick at least one platform', 'bad');
   if (!rooms.length) back(path, 'Pick at least one room', 'bad');
+  const email = s(f, 'email').toLowerCase();
+  const { EMAIL_RE } = await import('@/lib/hostContacts');
+  if (email && !EMAIL_RE.test(email)) back(path, 'That calendar email doesn\'t look right', 'bad');
   await tx(async c => {
-    await c.query(`UPDATE hosts SET name=$2, gender=$3, max_streams_month=$4, max_brand_pct=$5, platforms=$6, allowed_rooms=$7, active=$8 WHERE id=$1`,
-      [id, name, s(f, 'gender'), cap, brandPct, platforms, rooms.length === allRooms.length ? null : rooms, s(f, 'active') === 'on']);
+    await c.query(`UPDATE hosts SET name=$2, gender=$3, max_streams_month=$4, max_brand_pct=$5, platforms=$6, allowed_rooms=$7, active=$8, email=$9, phone=$10 WHERE id=$1`,
+      [id, name, s(f, 'gender'), cap, brandPct, platforms, rooms.length === allRooms.length ? null : rooms, s(f, 'active') === 'on', email, s(f, 'phone').slice(0, 40)]);
     await c.query('DELETE FROM host_brand_prefs WHERE host_id = $1', [id]);
     for (const [k, v] of f.entries()) {
       if (k.startsWith('pref_') && ['preferred', 'regular', 'excluded'].includes(String(v)))
@@ -631,6 +634,37 @@ export async function removeRate(f: FormData) {
   await requireAdmin();
   await query('DELETE FROM rate_cards WHERE id = $1', [Number(s(f, 'id'))]);
   back(ratesBack(f), 'Rate removed');
+}
+
+/** Fills hosts' calendar email and phone from the Master Availability Sheet's "Emails for GCal" tab. */
+export async function importHostContacts(f: FormData) {
+  await requireAdmin();
+  const file = f.get('file');
+  if (!(file instanceof File) || !file.size) back('/admin/hosts', 'Choose the .xlsx file first', 'bad');
+  const { readHostContacts, EMAIL_RE } = await import('@/lib/hostContacts');
+  const { matchHost } = await import('@/lib/preplannedFile');
+  let rows: Awaited<ReturnType<typeof readHostContacts>>;
+  try { rows = await readHostContacts(await file.arrayBuffer()); } catch (e) { back('/admin/hosts', (e as Error).message, 'bad'); }
+  const hosts = await query<{ id: number; name: string; email: string; phone: string }>('SELECT id, name, email, phone FROM hosts');
+  const updated: string[] = [], unmatched: string[] = [], badEmail: string[] = [], noEmail: string[] = [];
+  for (const r of rows) {
+    const h = matchHost(r.name, hosts).host;
+    if (!h) { unmatched.push(r.name); continue; }
+    const email = EMAIL_RE.test(r.email) ? r.email : '';
+    if (r.email && !email) badEmail.push(r.name);
+    if (!email) noEmail.push(h.name);
+    // A blank cell in the sheet never wipes what's already saved.
+    const next = { email: email || h.email, phone: r.phone || h.phone };
+    if (next.email !== h.email || next.phone !== h.phone) {
+      await query('UPDATE hosts SET email = $2, phone = $3 WHERE id = $1', [h.id, next.email, next.phone]);
+      updated.push(h.name === r.name ? h.name : `${h.name} (${r.name})`);
+    }
+  }
+  back('/admin/hosts', `Read ${rows.length} hosts from the sheet; updated ${updated.length}` +
+    (updated.length ? `: ${updated.join(', ')}` : '') +
+    (unmatched.length ? `. Not matched to a host here: ${unmatched.join(', ')}` : '') +
+    (noEmail.length ? `. No email in the sheet: ${noEmail.join(', ')}` : '') +
+    (badEmail.length ? `. Email didn't look right: ${badEmail.join(', ')}` : ''), unmatched.length ? 'bad' : 'ok');
 }
 
 export async function importRates(f: FormData) {
