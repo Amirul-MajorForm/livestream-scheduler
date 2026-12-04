@@ -2,7 +2,10 @@ import { query } from '@/lib/db';
 import { requireAdmin } from '@/lib/auth';
 import Flash from '@/components/Flash';
 import ConfirmButton from '@/components/ConfirmButton';
-import { addBrand, renameBrand, deleteBrand, addRoom, updateRoom, deleteRoom, addAdmin, deleteAdmin, saveStatusEditors } from '../actions';
+import { addBrand, renameBrand, deleteBrand, addRoom, updateRoom, deleteRoom, addAdmin, deleteAdmin, saveStatusEditors, resetCalendarLink } from '../actions';
+import { headers } from 'next/headers';
+import { calendarToken, CALENDAR_DAYS_BACK } from '@/lib/teamCalendar';
+import CopyField from '@/components/CopyField';
 import { statusEditors } from '@/lib/streamLog';
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ ok?: string; bad?: string }> }) {
@@ -15,10 +18,31 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     statusEditors(),
   ]);
   const canEditList = editors.includes(me.email.toLowerCase());
+  const h = await headers();
+  const origin = `${h.get('x-forwarded-proto') || 'https'}://${h.get('x-forwarded-host') || h.get('host')}`;
+  const calUrl = `${origin}/cal/team-${await calendarToken()}.ics`;
   return (
     <>
       <h1>Brands, rooms &amp; team</h1>
       <Flash sp={sp} />
+      <div className="card" id="calendar" style={{ marginTop: 16 }}>
+        <h2 style={{ marginTop: 0 }}>Team calendar</h2>
+        <p className="small muted" style={{ marginTop: 0 }}>
+          A calendar the team can subscribe to: every <strong>confirmed</strong> stream in each month&rsquo;s <strong>published</strong> schedule
+          (what hosts see), from {CALENDAR_DAYS_BACK} days ago onwards. Each event shows the brand, host, platform, room, admin and comments.
+          New confirmations, edits and removals flow through by themselves.
+        </p>
+        <CopyField value={calUrl} label="Team calendar link" />
+        <ul className="small" style={{ margin: '10px 0 0', paddingLeft: 18 }}>
+          <li><strong>Google Calendar</strong> (on a computer): Other calendars <em>+</em> &rarr; <em>From URL</em> &rarr; paste the link &rarr; <em>Add calendar</em>. Google refreshes it every few hours (up to about a day), so very recent changes may show late.</li>
+          <li><strong>Apple Calendar</strong>: File &rarr; <em>New Calendar Subscription</em> &rarr; paste the link; set Auto-refresh to every hour. On iPhone: Settings &rarr; Calendar &rarr; Accounts &rarr; Add Subscribed Calendar.</li>
+          <li><strong>Outlook</strong>: Add calendar &rarr; <em>Subscribe from web</em> &rarr; paste the link.</li>
+        </ul>
+        <p className="small muted">Anyone with the link can see the schedule, so only share it with the team. If it gets out, make a new one (the old link stops working).</p>
+        <form action={resetCalendarLink}>
+          <ConfirmButton className="link danger" message="Make a new calendar link? The current link stops working and everyone will need to subscribe again.">Make a new link</ConfirmButton>
+        </form>
+      </div>
       <div className="grid2" style={{ marginTop: 16 }}>
         <div className="card">
           <h2 style={{ marginTop: 0 }}>Rooms</h2>

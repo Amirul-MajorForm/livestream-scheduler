@@ -282,6 +282,14 @@ export async function setStreamAdmin(f: FormData) {
   back(to + `#s${id}`, admin ? `Admin set to ${admin}` : 'Admin cleared');
 }
 
+/** Replaces the team calendar link (the old link stops working). */
+export async function resetCalendarLink() {
+  const user = await requireAdmin();
+  const { resetCalendarToken } = await import('@/lib/teamCalendar');
+  await resetCalendarToken(user.id);
+  back('/admin/settings#calendar', 'New calendar link made. The old one no longer works; everyone needs to subscribe again.');
+}
+
 /** Who may change stream status: only someone already on the list can change the list. */
 export async function saveStatusEditors(f: FormData) {
   const user = await requireAdmin();
