@@ -8,13 +8,14 @@ import ThemeToggle from './ThemeToggle';
 
 export type NavIcon = 'calendar' | 'users' | 'layers' | 'sliders' | 'upload' | 'clock' | 'back' | 'dollar' | 'chart';
 
-const PATHS: Record<NavIcon | 'user' | 'logout' | 'menu', React.ReactNode> = {
+const PATHS: Record<NavIcon | 'user' | 'logout' | 'menu' | 'live', React.ReactNode> = {
   calendar: <><rect x="3.5" y="5" width="17" height="15" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>,
   users: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5" /><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.7.8 2.7 2.5 3 5.2" /></>,
   layers: <><path d="m12 3 9 5-9 5-9-5z" /><path d="m3 13 9 5 9-5" /></>,
   sliders: <><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>,
   upload: <><path d="M12 16V4M7 9l5-5 5 5" /><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" /></>,
   clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>,
+  live: <><circle cx="12" cy="12" r="2.2" fill="currentColor" /><path d="M8.3 8.3a5.2 5.2 0 0 0 0 7.4M15.7 8.3a5.2 5.2 0 0 1 0 7.4" /><path d="M5.4 5.4a9.3 9.3 0 0 0 0 13.2M18.6 5.4a9.3 9.3 0 0 1 0 13.2" opacity=".6" /></>,
   back: <path d="M15 18l-6-6 6-6" />,
   dollar: <><path d="M12 3v18" /><path d="M16.5 7.5c-.6-1.5-2.3-2.5-4.5-2.5-2.6 0-4.5 1.3-4.5 3.3 0 4.6 9.3 2.6 9.3 7.3 0 2-2 3.4-4.8 3.4-2.4 0-4.2-1-4.8-2.7" /></>,
   user: <><circle cx="12" cy="8" r="4" /><path d="M4 20c.8-4 4-6 8-6s7.2 2 8 6" /></>,
@@ -50,7 +51,7 @@ export default function AppShell({ user, links, children }: {
     <div className={'shell' + (open ? ' nav-open' : '')}>
       <aside className="sidebar" aria-label="Main menu">
         <Link href="/" className="sb-logo">
-          <span className="sb-mark"><Icon name="clock" /></span>
+          <span className="sb-mark"><Icon name="live" /></span>
           <span className="sb-word">Livestream<small>MajorForm scheduler</small></span>
         </Link>
         <div className="sb-label">Main menu</div>
