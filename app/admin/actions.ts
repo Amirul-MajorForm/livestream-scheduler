@@ -9,7 +9,7 @@ import { runAndSave, importDataset, monthLabel } from '@/lib/data';
 import { parseWorkbook } from '@/lib/workbook';
 import { parsePlatforms } from '@/lib/scheduler';
 import { parsePctInput, parseTimeInput } from '@/lib/format';
-import { streamKey, streamRow, logStream, rekey, describeChange, canSetStatus } from '@/lib/streamLog';
+import { streamKey, streamRow, logStream, rekey, describeChange, canSetStatus, setAdmin } from '@/lib/streamLog';
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
 const n = (f: FormData, k: string) => { const v = s(f, k); return v === '' ? null : Number(v); };
@@ -267,6 +267,19 @@ export async function addStreamComment(f: FormData) {
   await query('INSERT INTO stream_comments (month_id, stream_key, body, author) VALUES ($1,$2,$3,$4)', [row.month_id, streamKey(row), body, user.email]);
   await logStream(row.month_id, streamKey(row), runId, 'Comment', body.length > 120 ? body.slice(0, 117) + '…' : body, user.email);
   back(to + `#s${id}`, 'Comment added');
+}
+
+/** Sets who on the team looks after a schedule row (any admin can change it). */
+export async function setStreamAdmin(f: FormData) {
+  const user = await requireAdmin();
+  const runId = n(f, 'runId'), id = n(f, 'id');
+  const admin = s(f, 'admin').replace(/\s+/g, ' ').slice(0, 60);
+  const row = await streamRow(Number(id), Number(runId));
+  const to = returnPath(f, runId);
+  if (!row) back(to, 'That stream is no longer in this version', 'bad');
+  const prev = await setAdmin(row.month_id, streamKey(row), admin, user.email);
+  if (prev !== admin) await logStream(row.month_id, streamKey(row), runId, 'Admin', `${prev || 'none'} → ${admin || 'none'}`, user.email);
+  back(to + `#s${id}`, admin ? `Admin set to ${admin}` : 'Admin cleared');
 }
 
 /** Who may change stream status: only someone already on the list can change the list. */

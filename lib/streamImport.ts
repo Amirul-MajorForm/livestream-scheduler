@@ -22,6 +22,8 @@ export interface SheetStream {
   period: 'BAU' | 'MEGA' | 'All';
   platform: string;
   room: string;
+  /** Who on the team looks after it ("Admin" column; '-' counts as none). */
+  admin: string;
   approved: boolean;
   pay_status: string;
   tiktok_gmv: number | null;
@@ -244,6 +246,7 @@ function readSheet(ws: ExcelJS.Worksheet, head: NonNullable<ReturnType<typeof he
       period: periodRaw === 'mega' ? 'MEGA' : periodRaw === 'bau' ? 'BAU' : 'All',
       platform: tt && sp ? 'TikTok & Shopee' : tt ? 'TikTok' : sp ? 'Shopee' : pText || 'TikTok',
       room: text(col(row, 'room')) || text(col(row, 'location')),
+      admin: /^[-\u2013\u2014]*$/.test(text(col(row, 'admin'))) ? '' : text(col(row, 'admin')),
       // Tabs without an approval column (2025) are a record of streams that happened.
       approved: approval === 'approved' || (!c['amirul approval'] && date <= today),
       pay_status: pay,

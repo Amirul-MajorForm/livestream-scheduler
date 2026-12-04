@@ -14,11 +14,13 @@ import FlagLegend, { FLAG_HELP, SHORT_TAG } from '@/components/FlagLegend';
 import { findIssues } from '@/lib/issues';
 import { getRules } from '@/lib/settings';
 import { brandStats, SESSION_HOURS } from '@/lib/brandStats';
-import { publishRun, unpublishMonth, deleteRun, renameRun, duplicateRun, updateStream, deleteStream, addStream, setStreamStatus, setManyStatus, addStreamComment } from '../../actions';
+import { publishRun, unpublishMonth, deleteRun, renameRun, duplicateRun, updateStream, deleteStream, addStream, setStreamStatus, setManyStatus, addStreamComment, setStreamAdmin } from '../../actions';
+import AdminSelect from '@/components/AdminSelect';
+import { BRAND_PALETTE } from '@/lib/colors';
 import { requireAdmin } from '@/lib/auth';
 import { streamKey, canSetStatus } from '@/lib/streamLog';
 
-type SP = { view?: string; host?: string; brand?: string; show?: string; edit?: string; c?: string; sort?: string; dir?: string; ok?: string; bad?: string; t?: string };
+type SP = { view?: string; host?: string; brand?: string; show?: string; pe?: string; pl?: string; rm?: string; st?: string; adm?: string; edit?: string; c?: string; sort?: string; dir?: string; ok?: string; bad?: string; t?: string };
 const PLATFORMS = ['TikTok', 'Shopee', 'TikTok & Shopee'];
 const VIEWS = [['list', 'List'], ['calendar', 'Calendar'], ['grid', 'Room calendar'], ['summary', 'Summary & diagnostics']] as const;
 
@@ -42,12 +44,24 @@ export default async function RunPage({ params, searchParams }: { params: Promis
 
   // Comments and change history for this month's streams (kept with the stream across versions).
   const user = await requireAdmin();
-  const [canStatus, commentRows, historyRows, people] = await Promise.all([
+  const [canStatus, commentRows, historyRows, people, adminRows, adminNames] = await Promise.all([
     canSetStatus(user.email),
     query('SELECT stream_key, body, author, created_at FROM stream_comments WHERE month_id = $1 ORDER BY created_at', [m.id]),
     query('SELECT stream_key, action, detail, author, created_at FROM stream_history WHERE month_id = $1 ORDER BY created_at DESC', [m.id]),
     query('SELECT lower(email) AS email, name FROM users'),
+    query('SELECT stream_key, admin FROM stream_admins WHERE month_id = $1', [m.id]),
+    // The Admin dropdown offers admin logins (first name) and anyone already used as an admin.
+    query(`SELECT DISTINCT admin AS name FROM stream_admins UNION SELECT DISTINCT split_part(trim(name), ' ', 1) FROM users WHERE role = 'admin' AND trim(name) <> ''`),
   ]);
+  const adminOf = new Map(adminRows.map(a => [a.stream_key as string, a.admin as string]));
+  const team = [...new Set(adminNames.map(a => String(a.name).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  // Colours: rooms by their order in Rooms, admins by name order (rooms start further along the palette so the two read apart).
+  // Rooms only seen in imported data (e.g. the sheet's Location) come after the Rooms list, alphabetically.
+  const roomNames = [...new Set([...rooms.map(r => String(r.name).toLowerCase()),
+    ...streams.map(x => String(x.room).toLowerCase()).filter(Boolean).sort()])];
+  const roomColor = new Map(roomNames.map((r, i) => [r, BRAND_PALETTE[(i + 5) % BRAND_PALETTE.length].edge]));
+  const adminColor = new Map(team.map((n, i) => [n.toLowerCase(), BRAND_PALETTE[i % BRAND_PALETTE.length].edge]));
+  const adminFor = (x: any) => adminOf.get(streamKey(x)) || '';
   const nameOf = new Map(people.map(p => [p.email as string, (p.name as string) || (p.email as string)]));
   const who = (email: string) => nameOf.get((email || '').toLowerCase()) || email || 'someone';
   const commentsBy = new Map<string, typeof commentRows>();
@@ -64,8 +78,13 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   };
   const view = VIEWS.some(v => v[0] === sp.view) ? sp.view! : 'list';
   const hostFilter = sp.host ? Number(sp.host) : null;
-  const show = ['flagged', 'nohost', 'edited', 'confirmed', 'tentative'].includes(sp.show || '') ? sp.show! : '';
-  const { sort, dir } = readSort(sp, ['date', 'host', 'brand', 'platform', 'room', 'period'], 'date');
+  const show = ['flagged', 'nohost', 'edited'].includes(sp.show || '') ? sp.show! : '';
+  // Older links used show=confirmed / show=tentative; they now go to the Status filter.
+  const st = ['confirmed', 'tentative'].includes(sp.st || '') ? sp.st! : ['confirmed', 'tentative'].includes(sp.show || '') ? sp.show! : '';
+  const pe = ['BAU', 'MEGA'].includes(sp.pe || '') ? sp.pe! : '';
+  const pl = PLATFORMS.includes(sp.pl || '') ? sp.pl! : '';
+  const rm = sp.rm || '', adm = sp.adm || '';
+  const { sort, dir } = readSort(sp, ['date', 'host', 'brand', 'platform', 'room', 'period', 'admin', 'status'], 'date');
 
   // Warnings with explanations (re-checked on every page load, so they reflect manual edits).
   const prefsByHost = new Map<number, Record<string, string>>();
@@ -93,17 +112,23 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   if (show === 'flagged') shown = shown.filter(s => conflicts.has(s.id));
   if (show === 'nohost') shown = shown.filter(s => !s.host_name);
   if (show === 'edited') shown = shown.filter(s => s.edited);
-  if (show === 'confirmed' || show === 'tentative') shown = shown.filter(s => s.status === show);
+  if (st) shown = shown.filter(s => s.status === st);
+  if (pe) shown = shown.filter(s => s.period === pe);
+  if (pl) shown = shown.filter(s => s.platform === pl);
+  if (rm) shown = shown.filter(s => rm === '-' ? !s.room : String(s.room).toLowerCase() === rm.toLowerCase());
+  if (adm) shown = shown.filter(s => adm === '-' ? !adminFor(s) : adminFor(s).toLowerCase() === adm.toLowerCase());
+  const filtered = !!(hostFilter || show || sp.brand || st || pe || pl || rm || adm);
   const sortKey: Record<string, (s: any) => string | number> = {
     date: s => s.date + String(s.start_min).padStart(4, '0'),
     host: s => s.host_name, brand: s => s.brand, platform: s => s.platform, room: s => s.room, period: s => s.period,
+    admin: s => adminFor(s), status: s => s.status,
   };
   shown = sortRows(shown, sortKey[sort], dir);
 
   const base = `/admin/runs/${run.id}`;
   const qs = (over: Record<string, string | undefined>) => {
     const q = new URLSearchParams();
-    const merged = { view, host: sp.host, brand: sp.brand, show: sp.show, sort: sp.sort, dir: sp.dir, ...over };
+    const merged = { view, host: sp.host, brand: sp.brand, show: show || undefined, st: st || undefined, pe: sp.pe, pl: sp.pl, rm: sp.rm, adm: sp.adm, sort: sp.sort, dir: sp.dir, ...over };
     Object.entries(merged).forEach(([k, v]) => { if (v && !(k === 'view' && v === 'list')) q.set(k, v); });
     const s = q.toString();
     return s ? base + '?' + s : base;
@@ -120,7 +145,8 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   const confirmedCount = streams.filter(x => x.status === 'confirmed').length;
   const confirmedHours = shownHours(streams.filter(x => x.status === 'confirmed'));
   const listView = view === 'summary' || view === 'grid' ? 'list' : view;
-  const sortParams = { view: view === 'list' ? undefined : view, host: sp.host, brand: sp.brand, show: sp.show };
+  const sortParams = { view: view === 'list' ? undefined : view, host: sp.host, brand: sp.brand, show: show || undefined, st: st || undefined, pe: sp.pe, pl: sp.pl, rm: sp.rm, adm: sp.adm };
+  const NO_FILTERS = { host: undefined, show: undefined, brand: undefined, st: undefined, pe: undefined, pl: undefined, rm: undefined, adm: undefined };
   const noHost = streams.filter(s => !s.host_name).length;
 
   return (
@@ -179,7 +205,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
           <div className={'v' + (totShort ? ' bad' : '')}>{hrs(H(totShort))} h</div>
           <div className="s">BAU {hrs(H(tot.bauC - tot.bauF))} &middot; Mega {hrs(H(tot.megaC - tot.megaF))} &middot; see why</div>
         </Link>
-        <Link className="kpi" href={qs({ show: 'confirmed', view: listView })} data-tip={'Scheduled and confirmed:\nAll streams in this version (actual lengths), and how many you have confirmed. Click to list the confirmed ones.'}>
+        <Link className="kpi" href={qs({ ...NO_FILTERS, st: 'confirmed', view: listView })} data-tip={'Scheduled and confirmed:\nAll streams in this version (actual lengths), and how many you have confirmed. Click to list the confirmed ones.'}>
           <div className="lab">Scheduled</div>
           <div className="v">{hrs(scheduledHours)} h</div>
           <div className="s">{streams.length} streams &middot; <span className="okt">{confirmedCount} confirmed ({hrs(confirmedHours)} h)</span></div>
@@ -257,11 +283,29 @@ export default async function RunPage({ params, searchParams }: { params: Promis
             <option value="flagged">Only streams with warnings</option>
             <option value="nohost">Only streams without a host</option>
             <option value="edited">Only edited streams</option>
-            <option value="confirmed">Only confirmed</option>
-            <option value="tentative">Only tentative</option>
+          </select>
+          <select name="pe" defaultValue={pe} aria-label="Filter by period">
+            <option value="">All periods</option><option value="BAU">BAU</option><option value="MEGA">MEGA</option>
+          </select>
+          <select name="pl" defaultValue={pl} aria-label="Filter by platform">
+            <option value="">All platforms</option>
+            {PLATFORMS.map(p => <option key={p} value={p}>{p}</option>)}
+          </select>
+          <select name="rm" defaultValue={rm} aria-label="Filter by room">
+            <option value="">All rooms</option>
+            {[...new Set([...rooms.map(r => String(r.name)), ...streams.map(x => String(x.room)).filter(Boolean)])].map(r => <option key={r} value={r}>{r}</option>)}
+            <option value="-">No room</option>
+          </select>
+          <select name="st" defaultValue={st} aria-label="Filter by status">
+            <option value="">All statuses</option><option value="tentative">Tentative</option><option value="confirmed">Confirmed</option>
+          </select>
+          <select name="adm" defaultValue={adm} aria-label="Filter by admin">
+            <option value="">All admins</option>
+            {team.map(n => <option key={n} value={n}>{n}</option>)}
+            <option value="-">No admin</option>
           </select>
           <button type="submit">Apply</button>
-          {(hostFilter || show || sp.brand) && <Link href={qs({ host: undefined, show: undefined, brand: undefined })}>Clear</Link>}
+          {filtered && <Link href={qs(NO_FILTERS)}>Clear</Link>}
           <span className="muted small">{shown.length} of {streams.length} streams</span>
         </form>
         {canStatus && shown.some(x => x.status !== 'confirmed' && x.host_name) && (
@@ -270,7 +314,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
             <input type="hidden" name="returnTo" value={qs({})} />
             <input type="hidden" name="ids" value={shown.filter(x => x.status !== 'confirmed' && x.host_name).map(x => x.id).join(',')} />
             <ConfirmButton className="primary" message={`Confirm ${shown.filter(x => x.status !== 'confirmed' && x.host_name).length} streams shown? Hosts will see them as confirmed and they will be locked.`}>
-              Confirm {hostFilter || sp.brand || show ? 'these' : 'all'} ({shown.filter(x => x.status !== 'confirmed' && x.host_name).length})
+              Confirm {filtered ? 'these' : 'all'} ({shown.filter(x => x.status !== 'confirmed' && x.host_name).length})
             </ConfirmButton>
           </form>
         )}
@@ -298,11 +342,12 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                   <SortHeader label="Period" k="period" sort={sort} dir={dir} params={sortParams} />
                   <SortHeader label="Platform" k="platform" sort={sort} dir={dir} params={sortParams} />
                   <SortHeader label="Room" k="room" sort={sort} dir={dir} params={sortParams} />
-                  <th>Tags</th>
-                  <th data-tip={'Status:\nTentative = may still change. Confirmed = locked in: hosts see it as confirmed, it can\u2019t be edited or removed until set back to Tentative, and re-running the scheduler keeps it.' + (canStatus ? '' : '\nOnly the people allowed to confirm streams can change it.')}>Status</th>
+                  <SortHeader label="Admin" k="admin" sort={sort} dir={dir} params={sortParams} />
+                  <SortHeader label="Status" k="status" sort={sort} dir={dir} params={sortParams} />
                   <th>Comments</th>
                   <th data-tip={'History:\nHover the clock on a row to see every change to that stream: edits, status and comments, by whom and when.'}><span className="sr-only">History</span></th>
                   <th />
+                  <th>Tags</th>
                 </tr>
               </thead>
               <tbody>
@@ -345,6 +390,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                         {rooms.map(r => <option key={r.name}>{r.name}</option>)}
                       </select>
                     </td>
+                    <td className="nw">{adminFor(s) ? <span className="person-pill" style={{ '--bc': adminColor.get(adminFor(s).toLowerCase()) } as React.CSSProperties}>{adminFor(s)}</span> : <span className="muted small">No admin</span>}</td>
                     <td colSpan={2} className="nw">
                       <form id={'f' + s.id} action={updateStream} className="row-actions">
                         <input type="hidden" name="id" value={s.id} /><input type="hidden" name="runId" value={run.id} />
@@ -353,7 +399,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                         <span className="small muted">Warnings re-check on save</span>
                       </form>
                     </td>
-                    <td /><td /><td />
+                    <td /><td /><td /><td />
                   </tr>
                 ) : (
                   <Fragment key={s.id}>
@@ -367,14 +413,14 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                       {s.period === 'MEGA' && <span className="small muted"> {s.sale}</span>}
                     </td>
                     <td className="nw">{s.platform}</td>
-                    <td className="nw">{s.room || <span className="badge bad tip" tabIndex={0} data-tip={'No room:\n' + FLAG_HELP['No room']}>No room</span>}</td>
-                    <td className="tags">
-                      {s.fixed && !s.edited && <span className="badge tip" tabIndex={0} data-tip={'Pre-planned:\n' + FLAG_HELP['Pre-planned']}>Pre-planned</span>}
-                      {s.auto_assigned_host && <span className="badge accent tip" tabIndex={0} data-tip={'Auto host:\n' + FLAG_HELP['Auto host']}>Auto host</span>}
-                      {s.edited && <span className="badge tip" tabIndex={0} data-tip={'Edited:\n' + FLAG_HELP['Edited']}>Edited</span>}
-                      {(issues.get(s.id) || []).filter(i => i.tag !== 'No host' && i.tag !== 'No room').map(i => (
-                        <span key={i.tag} className={'badge tip ' + i.severity} tabIndex={0} data-tip={i.tag + ':\n' + i.detail}>{SHORT_TAG[i.tag] || i.tag}</span>
-                      ))}
+                    <td className="nw">{s.room ? <span className="room-pill" style={{ '--bc': roomColor.get(String(s.room).toLowerCase()) || 'var(--neutral)' } as React.CSSProperties}>{s.room}</span> : <span className="badge bad tip" tabIndex={0} data-tip={'No room:\n' + FLAG_HELP['No room']}>No room</span>}</td>
+                    <td className="nw admin-cell">
+                      <form action={setStreamAdmin}>
+                        <input type="hidden" name="id" value={s.id} /><input type="hidden" name="runId" value={run.id} />
+                        <input type="hidden" name="returnTo" value={qs({})} />
+                        <AdminSelect key={s.id + adminFor(s)} value={adminFor(s)} names={team} color={adminColor.get(adminFor(s).toLowerCase())}
+                          label={`Admin for ${s.brand} ${fmtDate(s.date)}`} />
+                      </form>
                     </td>
                     <td className="nw">
                       {canStatus ? (
@@ -423,10 +469,18 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                         </span>
                       )}
                     </td>
+                    <td className="tags">
+                      {s.fixed && !s.edited && <span className="badge tip" tabIndex={0} data-tip={'Pre-planned:\n' + FLAG_HELP['Pre-planned']}>Pre-planned</span>}
+                      {s.auto_assigned_host && <span className="badge accent tip" tabIndex={0} data-tip={'Auto host:\n' + FLAG_HELP['Auto host']}>Auto host</span>}
+                      {s.edited && <span className="badge tip" tabIndex={0} data-tip={'Edited:\n' + FLAG_HELP['Edited']}>Edited</span>}
+                      {(issues.get(s.id) || []).filter(i => i.tag !== 'No host' && i.tag !== 'No room').map(i => (
+                        <span key={i.tag} className={'badge tip ' + i.severity} tabIndex={0} data-tip={i.tag + ':\n' + i.detail}>{SHORT_TAG[i.tag] || i.tag}</span>
+                      ))}
+                    </td>
                   </tr>
                   {sp.c === String(s.id) && (
                     <tr className="comment-row">
-                      <td colSpan={12}>
+                      <td colSpan={13}>
                         <div className="comment-panel">
                           <strong>Comments on {s.brand}, {fmtDate(s.date)} {fmtRange(s.start_min, s.end_min)}</strong>
                           <ul>
@@ -448,7 +502,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                   )}
                   </Fragment>
                 ))}
-                {!shown.length && <tr><td colSpan={12} className="muted">No streams match.</td></tr>}
+                {!shown.length && <tr><td colSpan={13} className="muted">No streams match.</td></tr>}
               </tbody>
             </table>
           </div>

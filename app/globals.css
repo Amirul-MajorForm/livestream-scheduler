@@ -768,3 +768,13 @@ tr.comment-row > td { background: color-mix(in srgb, var(--accent-light) 40%, va
 .comment-panel li { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-control); padding: 6px 10px; }
 .comment-form textarea { width: 100%; margin-bottom: 6px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Schedule table: room pills (square marker) and admin pills (initial-style ring) */
+.room-pill, .person-pill { --bc: var(--neutral); display: inline-flex; align-items: center; gap: 5px; padding: 1px 9px 1px 7px; border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--bc) 15%, var(--surface)); color: var(--text-primary); font-weight: 600; font-size: 12px; line-height: 1.6; white-space: nowrap; }
+.room-pill { border-radius: 6px; }
+.room-pill::before { content: ''; width: 7px; height: 7px; border-radius: 2px; background: var(--bc); flex: 0 0 auto; }
+.person-pill { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bc) 55%, transparent); }
+.admin-select { --bc: var(--neutral); font-size: 12px; font-weight: 600; padding: 1px 6px; border-radius: var(--r-pill); max-width: 150px;
+  border: 1px solid color-mix(in srgb, var(--bc) 55%, transparent); background-color: color-mix(in srgb, var(--bc) 15%, var(--surface)); color: var(--text-primary); }
+.admin-select.empty { border-style: dashed; border-color: var(--border-strong); background-color: transparent; color: var(--text-muted); font-weight: 500; }

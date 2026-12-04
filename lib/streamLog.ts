@@ -41,4 +41,16 @@ export async function rekey(monthId: number, from: string, to: string) {
   if (from === to) return;
   await query('UPDATE stream_comments SET stream_key = $3 WHERE month_id = $1 AND stream_key = $2', [monthId, from, to]);
   await query('UPDATE stream_history SET stream_key = $3 WHERE month_id = $1 AND stream_key = $2', [monthId, from, to]);
+  // The admin moves too, unless the stream it lands on already has one.
+  await query(`UPDATE stream_admins SET stream_key = $3 WHERE month_id = $1 AND stream_key = $2
+    AND NOT EXISTS (SELECT 1 FROM stream_admins WHERE month_id = $1 AND stream_key = $3)`, [monthId, from, to]);
+}
+
+/** Sets (or clears, with '') who looks after a stream. Returns the previous name. */
+export async function setAdmin(monthId: number, key: string, admin: string, by: string) {
+  const prev = (await one('SELECT admin FROM stream_admins WHERE month_id = $1 AND stream_key = $2', [monthId, key]))?.admin ?? '';
+  if (admin) await query(`INSERT INTO stream_admins (month_id, stream_key, admin, updated_by) VALUES ($1,$2,$3,$4)
+      ON CONFLICT (month_id, stream_key) DO UPDATE SET admin = EXCLUDED.admin, updated_by = EXCLUDED.updated_by, updated_at = now()`, [monthId, key, admin, by]);
+  else await query('DELETE FROM stream_admins WHERE month_id = $1 AND stream_key = $2', [monthId, key]);
+  return prev as string;
 }

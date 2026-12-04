@@ -4,6 +4,7 @@ import { getUser } from '@/lib/auth';
 import { query, tx } from '@/lib/db';
 import { ensureMonth, monthLabel, type MonthRow } from '@/lib/data';
 import { readStreamFileYears, type SheetStream } from '@/lib/streamImport';
+import { streamKey } from '@/lib/streamLog';
 
 export const maxDuration = 120;
 
@@ -91,6 +92,9 @@ export async function POST(req: Request) {
           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'',$9,$10,false,$11,$12)`,
           [run.id, s.date, s.start_min, s.end_min, s.host_id, s.host_name, s.brand, s.period, s.platform, s.room,
             s.approved ? 'confirmed' : 'tentative', s.approved ? new Date() : null]);
+        if (s.admin) await c.query(`INSERT INTO stream_admins (month_id, stream_key, admin, updated_by) VALUES ($1,$2,$3,$4)
+            ON CONFLICT (month_id, stream_key) DO UPDATE SET admin = EXCLUDED.admin, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+          [m.id, streamKey(s), s.admin, user.email]);
       }
       await c.query('UPDATE months SET published_run_id = $2 WHERE id = $1', [m.id, run.id]);
       // Re-importing a month replaces the sales that came from the sheet; sales typed in the app for other streams stay.
