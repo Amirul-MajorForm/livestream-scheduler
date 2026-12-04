@@ -816,3 +816,4 @@ tr.comment-row > td { background: color-mix(in srgb, var(--accent-light) 40%, va
 .col-grip::after { content: ''; position: absolute; top: 25%; bottom: 25%; left: 4px; width: 2px; border-radius: 2px; background: var(--border-strong); opacity: 0; transition: opacity .12s; }
 th:hover > .col-grip::after, .col-grip:hover::after { opacity: 1; background: var(--accent); }
 body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-select: none !important; }
+.room-rename input[name="name"] { width: 170px; padding: 4px 6px; font-size: 13px; }

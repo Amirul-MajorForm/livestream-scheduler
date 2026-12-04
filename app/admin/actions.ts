@@ -491,6 +491,26 @@ export async function updateRoom(f: FormData) {
   back('/admin/settings', 'Room updated');
 }
 
+/** Renames a room everywhere: the Rooms list, every schedule version, pre-planned streams and hosts' allowed rooms. */
+export async function renameRoom(f: FormData) {
+  await requireAdmin();
+  const id = n(f, 'id'), name = s(f, 'name').replace(/\s+/g, ' ').slice(0, 60);
+  const room = await one('SELECT name FROM rooms WHERE id = $1', [id]);
+  if (!room) back('/admin/settings', 'That room no longer exists', 'bad');
+  if (!name) back('/admin/settings', 'Enter a room name', 'bad');
+  if (name === room.name) back('/admin/settings');
+  if (await one('SELECT id FROM rooms WHERE lower(name) = lower($1) AND id <> $2', [name, id])) back('/admin/settings', `There's already a room called ${name}`, 'bad');
+  const moved = await tx(async c => {
+    await c.query('UPDATE rooms SET name = $2 WHERE id = $1', [id, name]);
+    const a = await c.query('UPDATE scheduled_streams SET room = $2 WHERE lower(room) = lower($1)', [room.name, name]);
+    const b = await c.query('UPDATE preplanned_streams SET room = $2 WHERE lower(room) = lower($1)', [room.name, name]);
+    await c.query(`UPDATE hosts SET allowed_rooms = (SELECT array_agg(CASE WHEN lower(x) = lower($1) THEN $2 ELSE x END) FROM unnest(allowed_rooms) x)
+      WHERE allowed_rooms IS NOT NULL`, [room.name, name]);
+    return (a.rowCount || 0) + (b.rowCount || 0);
+  });
+  back('/admin/settings', `Renamed ${room.name} to ${name}` + (moved ? ` (updated on ${moved} stream${moved === 1 ? '' : 's'}, in every month and version)` : ''));
+}
+
 export async function deleteRoom(f: FormData) {
   await requireAdmin();
   await query('DELETE FROM rooms WHERE id = $1', [n(f, 'id')]);

@@ -2,7 +2,7 @@ import { query } from '@/lib/db';
 import { requireAdmin } from '@/lib/auth';
 import Flash from '@/components/Flash';
 import ConfirmButton from '@/components/ConfirmButton';
-import { addBrand, renameBrand, deleteBrand, addRoom, updateRoom, deleteRoom, addAdmin, deleteAdmin, saveStatusEditors, resetCalendarLink } from '../actions';
+import { addBrand, renameBrand, deleteBrand, addRoom, updateRoom, renameRoom, deleteRoom, addAdmin, deleteAdmin, saveStatusEditors, resetCalendarLink } from '../actions';
 import { headers } from 'next/headers';
 import { calendarToken, CALENDAR_DAYS_BACK } from '@/lib/teamCalendar';
 import CopyField from '@/components/CopyField';
@@ -47,6 +47,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <div className="card">
           <h2 style={{ marginTop: 0 }}>Rooms</h2>
           <p className="small muted">
+            Edit a name and click Rename to change it everywhere (all months, versions, pre-planned streams and hosts&rsquo; rooms).
             The order is the scheduler&rsquo;s room preference. &ldquo;Last resort&rdquo; rooms are used only when others are full; &ldquo;unavailable&rdquo; rooms are never used.
           </p>
           <table>
@@ -54,7 +55,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <tbody>
               {rooms.map(r => (
                 <tr key={r.id}>
-                  <td>{r.name}</td>
+                  <td>
+                    <form action={renameRoom} className="inline room-rename">
+                      <input type="hidden" name="id" value={r.id} />
+                      <input name="name" defaultValue={r.name} aria-label={`Name of ${r.name}`} required maxLength={60} />
+                      <button type="submit" className="link">Rename</button>
+                    </form>
+                  </td>
                   <td>
                     <form action={updateRoom} className="inline">
                       <input type="hidden" name="id" value={r.id} />
