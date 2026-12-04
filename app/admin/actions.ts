@@ -305,6 +305,8 @@ export async function setStreamRoom(runId: number, id: number, room: string): Pr
   const before = await streamRow(Number(id), Number(runId));
   if (!before) return { ok: false, error: 'That stream is no longer in this version. Reload the page.' };
   if (before.status === 'confirmed') return { ok: false, error: 'Confirmed: set it back to Tentative first' };
+  const { ROOM_EDIT_FROM } = await import('@/lib/rooms');
+  if (String(before.date) < ROOM_EDIT_FROM) return { ok: false, error: 'Rooms before December 2026 stay as recorded' };
   if ((before.room || '') === name) return { ok: true };
   const done = await query(`UPDATE scheduled_streams SET room = $3, edited = TRUE WHERE id = $1 AND run_id = $2 AND status = 'tentative' RETURNING id`, [id, runId, name]);
   if (!done.length) return { ok: false, error: 'Confirmed: set it back to Tentative first' };

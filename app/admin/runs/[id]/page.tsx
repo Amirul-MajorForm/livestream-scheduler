@@ -16,6 +16,7 @@ import { getRules } from '@/lib/settings';
 import { brandStats, SESSION_HOURS } from '@/lib/brandStats';
 import { publishRun, unpublishMonth, deleteRun, renameRun, duplicateRun, updateStream, deleteStream, addStream, setStreamStatus, setManyStatus, addStreamComment, setStreamAdmins, setStreamRoom } from '../../actions';
 import RoomSelect from '@/components/RoomSelect';
+import { ROOM_EDIT_FROM } from '@/lib/rooms';
 import AdminPicker from '@/components/AdminPicker';
 import ScrollKeeper from '@/components/ScrollKeeper';
 import { ColumnWidths, ColGrip } from '@/components/ColumnWidths';
@@ -401,7 +402,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                     <td>
                       <select form={'f' + s.id} name="room" defaultValue={s.room} aria-label="Room">
                         <option value="">None</option>
-                        {rooms.map(r => <option key={r.name}>{r.name}</option>)}
+                        {[...new Set([...rooms.map(r => String(r.name)), ...(s.room ? [String(s.room)] : [])])].map(r => <option key={r}>{r}</option>)}
                       </select>
                     </td>
                     <td className="nw">{adminsFor(s).length ? adminsFor(s).map(a => <span key={a} className="person-pill" style={{ '--bc': adminColor.get(a.toLowerCase()) } as React.CSSProperties}>{a}</span>) : <span className="muted small">No admin</span>}</td>
@@ -428,7 +429,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                     </td>
                     <td className="nw">{s.platform}</td>
                     <td className="nw">
-                      {s.status !== 'confirmed'
+                      {s.status !== 'confirmed' && s.date >= ROOM_EDIT_FROM
                         ? <RoomSelect runId={run.id} id={s.id} value={s.room || ''} rooms={rooms.map(r => String(r.name))} colors={Object.fromEntries(roomColor)}
                             save={setStreamRoom} label={`Room for ${s.brand} ${fmtDate(s.date)}`} />
                         : s.room ? <span className="room-pill" style={{ '--bc': roomColor.get(String(s.room).toLowerCase()) || 'var(--neutral)' } as React.CSSProperties}>{s.room}</span>
