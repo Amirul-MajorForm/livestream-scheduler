@@ -17,6 +17,7 @@ import { brandStats, SESSION_HOURS } from '@/lib/brandStats';
 import { publishRun, unpublishMonth, deleteRun, renameRun, duplicateRun, updateStream, deleteStream, addStream, setStreamStatus, setManyStatus, addStreamComment, setStreamAdmins } from '../../actions';
 import AdminPicker from '@/components/AdminPicker';
 import ScrollKeeper from '@/components/ScrollKeeper';
+import { ColumnWidths, ColGrip } from '@/components/ColumnWidths';
 import { splitAdmins } from '@/lib/admins';
 import { BRAND_PALETTE } from '@/lib/colors';
 import { requireAdmin } from '@/lib/auth';
@@ -337,23 +338,25 @@ export default async function RunPage({ params, searchParams }: { params: Promis
 
       {view === 'list' && (
         <>
+          <ColumnWidths table='table[data-colkey="run-list"]' />
+          <p className="small muted" style={{ margin: '0 0 6px' }}>Drag the edge of a column heading to resize it; double-click the edge to reset. Widths are remembered on this computer.</p>
           <div className="table-wrap sticky-matrix run-scroll" data-tour="run-table">
-            <table className="compact one-line freeze4">
+            <table className="compact one-line freeze4" data-colkey="run-list" data-frozen="4">
               <thead>
                 <tr>
-                  <SortHeader label="Date" k="date" sort={sort} dir={dir} params={sortParams} />
-                  <th>Time</th>
-                  <SortHeader label="Host" k="host" sort={sort} dir={dir} params={sortParams} />
-                  <SortHeader label="Brand" k="brand" sort={sort} dir={dir} params={sortParams} />
-                  <SortHeader label="Period" k="period" sort={sort} dir={dir} params={sortParams} />
-                  <SortHeader label="Platform" k="platform" sort={sort} dir={dir} params={sortParams} />
-                  <SortHeader label="Room" k="room" sort={sort} dir={dir} params={sortParams} />
-                  <SortHeader label="Admin" k="admin" sort={sort} dir={dir} params={sortParams} />
-                  <SortHeader label="Status" k="status" sort={sort} dir={dir} params={sortParams} />
-                  <th>Comments</th>
-                  <th data-tip={'History:\nHover the clock on a row to see every change to that stream: edits, status and comments, by whom and when.'}><span className="sr-only">History</span></th>
-                  <th />
-                  <th>Tags</th>
+                  <SortHeader label="Date" k="date" sort={sort} dir={dir} params={sortParams}><ColGrip col={1} /></SortHeader>
+                  <th>Time<ColGrip col={2} /></th>
+                  <SortHeader label="Host" k="host" sort={sort} dir={dir} params={sortParams}><ColGrip col={3} /></SortHeader>
+                  <SortHeader label="Brand" k="brand" sort={sort} dir={dir} params={sortParams}><ColGrip col={4} /></SortHeader>
+                  <SortHeader label="Period" k="period" sort={sort} dir={dir} params={sortParams}><ColGrip col={5} /></SortHeader>
+                  <SortHeader label="Platform" k="platform" sort={sort} dir={dir} params={sortParams}><ColGrip col={6} /></SortHeader>
+                  <SortHeader label="Room" k="room" sort={sort} dir={dir} params={sortParams}><ColGrip col={7} /></SortHeader>
+                  <SortHeader label="Admin" k="admin" sort={sort} dir={dir} params={sortParams}><ColGrip col={8} /></SortHeader>
+                  <SortHeader label="Status" k="status" sort={sort} dir={dir} params={sortParams}><ColGrip col={9} /></SortHeader>
+                  <th>Comments<ColGrip col={10} /></th>
+                  <th data-tip={'History:\nHover the clock on a row to see every change to that stream: edits, status and comments, by whom and when.'}><span className="sr-only">History</span><ColGrip col={11} /></th>
+                  <th><ColGrip col={12} /></th>
+                  <th>Tags<ColGrip col={13} /></th>
                 </tr>
               </thead>
               <tbody>
