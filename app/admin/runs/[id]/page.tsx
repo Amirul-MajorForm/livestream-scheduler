@@ -14,7 +14,8 @@ import FlagLegend, { FLAG_HELP, SHORT_TAG } from '@/components/FlagLegend';
 import { findIssues } from '@/lib/issues';
 import { getRules } from '@/lib/settings';
 import { brandStats, SESSION_HOURS } from '@/lib/brandStats';
-import { publishRun, unpublishMonth, deleteRun, renameRun, duplicateRun, updateStream, deleteStream, addStream, setStreamStatus, setManyStatus, addStreamComment, setStreamAdmins } from '../../actions';
+import { publishRun, unpublishMonth, deleteRun, renameRun, duplicateRun, updateStream, deleteStream, addStream, setStreamStatus, setManyStatus, addStreamComment, setStreamAdmins, setStreamRoom } from '../../actions';
+import RoomSelect from '@/components/RoomSelect';
 import AdminPicker from '@/components/AdminPicker';
 import ScrollKeeper from '@/components/ScrollKeeper';
 import { ColumnWidths, ColGrip } from '@/components/ColumnWidths';
@@ -426,7 +427,13 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                       {s.period === 'MEGA' && <span className="small muted"> {s.sale}</span>}
                     </td>
                     <td className="nw">{s.platform}</td>
-                    <td className="nw">{s.room ? <span className="room-pill" style={{ '--bc': roomColor.get(String(s.room).toLowerCase()) || 'var(--neutral)' } as React.CSSProperties}>{s.room}</span> : <span className="badge bad tip" tabIndex={0} data-tip={'No room:\n' + FLAG_HELP['No room']}>No room</span>}</td>
+                    <td className="nw">
+                      {s.status !== 'confirmed'
+                        ? <RoomSelect runId={run.id} id={s.id} value={s.room || ''} rooms={rooms.map(r => String(r.name))} colors={Object.fromEntries(roomColor)}
+                            save={setStreamRoom} label={`Room for ${s.brand} ${fmtDate(s.date)}`} />
+                        : s.room ? <span className="room-pill" style={{ '--bc': roomColor.get(String(s.room).toLowerCase()) || 'var(--neutral)' } as React.CSSProperties}>{s.room}</span>
+                        : <span className="badge bad tip" tabIndex={0} data-tip={'No room:\n' + FLAG_HELP['No room']}>No room</span>}
+                    </td>
                     <td className="nw admin-cell">
                       <AdminPicker runId={run.id} id={s.id} value={adminsFor(s)} team={team} colors={Object.fromEntries(adminColor)} save={setStreamAdmins}
                         label={`Admins for ${s.brand} ${fmtDate(s.date)}`} />

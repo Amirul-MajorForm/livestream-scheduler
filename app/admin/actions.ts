@@ -298,6 +298,21 @@ export async function setStreamAdmins(runId: number, id: number, names: string[]
   return { ok: true, admins: splitAdmins(value) };
 }
 
+/** Changes a stream's room from the schedule table (tentative streams only). Returns a result instead of reloading. */
+export async function setStreamRoom(runId: number, id: number, room: string): Promise<{ ok: boolean; error?: string }> {
+  const user = await requireAdmin();
+  const name = String(room ?? '').trim().slice(0, 60);
+  const before = await streamRow(Number(id), Number(runId));
+  if (!before) return { ok: false, error: 'That stream is no longer in this version. Reload the page.' };
+  if (before.status === 'confirmed') return { ok: false, error: 'Confirmed: set it back to Tentative first' };
+  if ((before.room || '') === name) return { ok: true };
+  const done = await query(`UPDATE scheduled_streams SET room = $3, edited = TRUE WHERE id = $1 AND run_id = $2 AND status = 'tentative' RETURNING id`, [id, runId, name]);
+  if (!done.length) return { ok: false, error: 'Confirmed: set it back to Tentative first' };
+  await logStream(before.month_id, streamKey(before), Number(runId), 'Edited', `room ${before.room || 'none'} → ${name || 'none'}`, user.email);
+  revalidatePath(`/admin/runs/${runId}`);
+  return { ok: true };
+}
+
 /** Replaces the team calendar link (the old link stops working). */
 export async function resetCalendarLink() {
   const user = await requireAdmin();
