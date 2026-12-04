@@ -19,7 +19,9 @@ import AdminPicker from '@/components/AdminPicker';
 import ScrollKeeper from '@/components/ScrollKeeper';
 import { ColumnWidths, ColGrip } from '@/components/ColumnWidths';
 import { splitAdmins } from '@/lib/admins';
-import { BRAND_PALETTE } from '@/lib/colors';
+import { BRAND_PALETTE, tint } from '@/lib/colors';
+import { loadBrandColors } from '@/lib/brandPalette';
+import BrandPill from '@/components/BrandPill';
 import { requireAdmin } from '@/lib/auth';
 import { streamKey, canSetStatus } from '@/lib/streamLog';
 
@@ -56,6 +58,8 @@ export default async function RunPage({ params, searchParams }: { params: Promis
     // The Admin dropdown offers admin logins (first name) and anyone already used as an admin.
     query(`SELECT DISTINCT admin AS name FROM stream_admins UNION SELECT DISTINCT split_part(trim(name), ' ', 1) FROM users WHERE role = 'admin' AND trim(name) <> ''`),
   ]);
+  const brandEdge = await loadBrandColors(streams.map(x => x.brand as string));
+  const calColors = Object.fromEntries(Object.entries(brandEdge).map(([b, e]) => [b, tint(e)]));
   const adminOf = new Map(adminRows.map(a => [a.stream_key as string, a.admin as string]));
   const team = [...new Set(adminNames.flatMap(a => splitAdmins(a.name)))].sort((a, b) => a.localeCompare(b));
   // Colours: rooms by their order in Rooms, admins by name order (rooms start further along the palette so the two read apart).
@@ -416,7 +420,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                     <td className="nw">{fmtDate(s.date)}</td>
                     <td className="nw">{fmtRange(s.start_min, s.end_min)}</td>
                     <td className="nw">{s.host_name || <span className="badge bad tip" tabIndex={0} data-tip={'No host:\n' + (issues.get(s.id)?.find(i => i.tag === 'No host')?.detail || FLAG_HELP['No host'])}>No host</span>}</td>
-                    <td className="nw"><strong>{s.brand}</strong></td>
+                    <td className="nw"><BrandPill brand={s.brand} color={brandEdge[s.brand]} /></td>
                     <td className="nw">
                       <span className={'badge ' + (s.period === 'MEGA' ? 'mega' : '')}>{s.period}</span>
                       {s.period === 'MEGA' && <span className="small muted"> {s.sale}</span>}
@@ -544,18 +548,18 @@ export default async function RunPage({ params, searchParams }: { params: Promis
       {view === 'calendar' && (
         <>
           <p className="small muted">
-            Hover a stream for details and warnings; click it to edit. <span className="badge mega">Purple</span> edge = Mega sale day,{' '}
-            <span className="badge warn">amber</span> = has a warning, <span className="badge bad">red</span> = no host. TT = TikTok, SP = Shopee, TT+SP = both at once.
+            Hover a stream for details and warnings; click it to edit. Each brand has its own colour (the same as its pill in the list). <span className="badge mega">MEGA</span> = Mega stream,{' '}
+            <span className="badge warn">amber</span> outline = has a warning, <span className="badge bad">red</span> outline = no host. TT = TikTok, SP = Shopee, TT+SP = both at once.
           </p>
           <MonthCalendar year={m.year} month={m.month} streams={shown as CalStream[]}
             saleDays={Object.fromEntries(sales.map(s => [s.day, s.name]))}
-            issues={issues}
+            issues={issues} colors={calColors}
             hrefFor={sid => qs({ view: 'list', show: undefined, host: undefined, sort: undefined, dir: undefined, edit: String(sid) }) + '#s' + sid} />
           <FlagLegend />
         </>
       )}
 
-      {view === 'grid' && <RoomGrid streams={streams} rooms={rooms.map(r => r.name)} start={start} days={days} />}
+      {view === 'grid' && <RoomGrid streams={streams} rooms={rooms.map(r => r.name)} start={start} days={days} colors={brandEdge} />}
 
       {view === 'summary' && (
         <>
@@ -588,7 +592,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   );
 }
 
-function RoomGrid({ streams, rooms, start, days }: { streams: any[]; rooms: string[]; start: string; days: number }) {
+function RoomGrid({ streams, rooms, start, days, colors }: { streams: any[]; rooms: string[]; start: string; days: number; colors: Record<string, string> }) {
   const prefix = start.slice(0, 8);
   const inCell = (date: string, slot: number, room: string) => streams
     .filter(s => s.date === date && s.room === room && s.start_min < START_MINS[slot] + 120 && START_MINS[slot] < s.end_min);
@@ -605,7 +609,7 @@ function RoomGrid({ streams, rooms, start, days }: { streams: any[]; rooms: stri
                 <td key={r} className="small">
                   {inCell(date, si, r).map(s => (
                     <div key={s.id}>
-                      <strong>{s.brand}</strong> &times; {s.platform}{' '}
+                      <BrandPill brand={s.brand} color={colors[s.brand]} /> {s.platform}{' '}
                       <span className="muted">{s.host_name || 'No host'}{s.start_min !== START_MINS[si] ? ' (' + fmtRange(s.start_min, s.end_min) + ')' : ''}</span>
                     </div>
                   ))}

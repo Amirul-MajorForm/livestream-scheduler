@@ -393,6 +393,10 @@ a.cal-item:hover { text-decoration: none; background: var(--accent-light); }
 .cal-item.bad { border-left-color: var(--bad); background: var(--bad-bg); }
 .cal-item.confirmed { background: var(--good-bg); }
 .cal-item.branded { border-left-width: 4px; }
+.cal-item.branded.flag { box-shadow: inset 0 0 0 1.5px var(--warn); }
+.cal-item.branded.bad { box-shadow: inset 0 0 0 1.5px var(--bad); }
+a.cal-item.branded:hover { filter: brightness(.96); }
+.cal-item .mg { font-size: 9px; font-weight: 700; letter-spacing: .03em; padding: 0 3px; border-radius: 3px; background: var(--setup); color: #fff; vertical-align: 1px; }
 .cal-item .t { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
 .cal-item .h { color: var(--text-secondary); }
 .cal-item .h.nohost { color: var(--bad); font-weight: 600; }

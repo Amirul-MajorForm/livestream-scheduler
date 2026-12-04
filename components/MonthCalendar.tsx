@@ -74,6 +74,7 @@ export default function MonthCalendar({ year, month, streams, saleDays, showHost
                     <>
                       {s.status === 'confirmed' && <span className="ck" title="Confirmed">{'\u2713'} </span>}
                       <span className="t">{formatTime(s.start_min)}</span> <strong>{s.brand}</strong>{' '}
+                      {s.period === 'MEGA' && colors?.[s.brand] && <span className="mg">MEGA</span>}{' '}
                       <PlatformTag platform={s.platform} short />
                       {showHost && <div className={s.host_name ? 'h' : 'h nohost'}>{s.host_name || 'No host'}</div>}
                       {!showHost && s.room && <div className="h">{s.room}</div>}
@@ -81,9 +82,10 @@ export default function MonthCalendar({ year, month, streams, saleDays, showHost
                     </>
                   );
                   const c = colors?.[s.brand];
-                  const style = c && !list.length ? { background: c.bg, borderLeftColor: c.edge } : undefined;
+                  // The brand's colour always shows; warnings add an amber/red outline instead of replacing it.
+                  const style = c ? { background: c.bg, borderLeftColor: c.edge } : undefined;
                   return hrefFor
-                    ? <Link key={s.id} href={hrefFor(s.id)} className={cls} data-tip={tip} style={style}>{body}</Link>
+                    ? <Link key={s.id} href={hrefFor(s.id)} className={cls + (c ? ' branded' : '')} data-tip={tip} style={style}>{body}</Link>
                     : <div key={s.id} className={cls + (c ? ' branded' : '')} data-tip={tip} tabIndex={0} style={style}>{body}</div>;
                 })}
               </>
