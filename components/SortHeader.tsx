@@ -4,7 +4,7 @@ import Link from 'next/link';
  * A clickable table header that sorts via ?sort=<key>&dir=asc|desc, keeping the other query params.
  * Clicking the active column flips the direction.
  */
-export default function SortHeader({ label, k, sort, dir, params, className, children }: {
+export default function SortHeader({ label, k, sort, dir, params, className, children, before }: {
   label: string;
   k: string;
   sort: string;
@@ -12,6 +12,7 @@ export default function SortHeader({ label, k, sort, dir, params, className, chi
   params: Record<string, string | undefined>;
   className?: string;
   children?: React.ReactNode;
+  before?: React.ReactNode;
 }) {
   const active = sort === k;
   const next = active && dir === 'asc' ? 'desc' : 'asc';
@@ -23,6 +24,7 @@ export default function SortHeader({ label, k, sort, dir, params, className, chi
   q.set('dir', next);
   return (
     <th className={className}>
+      {before}
       <Link href={'?' + q.toString()} className={'sort' + (active ? ' on' : '')} scroll={false}>
         {label}<span className="arrow">{active ? (dir === 'asc' ? ' ▲' : ' ▼') : ' ⇅'}</span>
       </Link>

@@ -14,7 +14,10 @@ import FlagLegend, { FLAG_HELP, SHORT_TAG } from '@/components/FlagLegend';
 import { findIssues } from '@/lib/issues';
 import { getRules } from '@/lib/settings';
 import { brandStats, SESSION_HOURS } from '@/lib/brandStats';
-import { publishRun, unpublishMonth, deleteRun, renameRun, duplicateRun, updateStream, deleteStream, addStream, setStreamStatus, setManyStatus, addStreamComment, setStreamAdmins, setStreamRoom } from '../../actions';
+import { publishRun, unpublishMonth, deleteRun, renameRun, duplicateRun, updateStream, deleteStream, addStream, setStreamStatus, setManyStatus, addStreamComment, setStreamAdmins, setStreamRoom, bulkEditStreams } from '../../actions';
+import FilterForm from '@/components/FilterForm';
+import BulkStreamBar from '@/components/BulkStreamBar';
+import { SelectAllBox } from '@/components/BulkSelect';
 import RoomSelect from '@/components/RoomSelect';
 import { ROOM_EDIT_FROM } from '@/lib/rooms';
 import AdminPicker from '@/components/AdminPicker';
@@ -279,7 +282,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
 
       {(view === 'list' || view === 'calendar') && (
         <div className="toolbar-row">
-        <form className="inline toolbar">
+        <FilterForm key={qs({})} className="inline toolbar">
           {view !== 'list' && <input type="hidden" name="view" value={view} />}
           {sp.sort && <input type="hidden" name="sort" value={sp.sort} />}
           {sp.dir && <input type="hidden" name="dir" value={sp.dir} />}
@@ -317,10 +320,9 @@ export default async function RunPage({ params, searchParams }: { params: Promis
             {team.map(n => <option key={n} value={n}>{n}</option>)}
             <option value="-">No admin</option>
           </select>
-          <button type="submit">Apply</button>
-          {filtered && <Link href={qs(NO_FILTERS)}>Clear</Link>}
+          {filtered && <Link href={qs(NO_FILTERS)} scroll={false}>Clear filters</Link>}
           <span className="muted small">{shown.length} of {streams.length} streams</span>
-        </form>
+        </FilterForm>
         {canStatus && shown.some(x => x.status !== 'confirmed' && x.host_name) && (
           <form action={setManyStatus} className="inline">
             <input type="hidden" name="runId" value={run.id} /><input type="hidden" name="status" value="confirmed" />
@@ -345,12 +347,16 @@ export default async function RunPage({ params, searchParams }: { params: Promis
       {view === 'list' && (
         <>
           <ColumnWidths table='table[data-colkey="run-list"]' />
-          <p className="small muted" style={{ margin: '0 0 6px' }}>Drag the edge of a column heading to resize it; double-click the edge to reset. Widths are remembered on this computer.</p>
+          <form id="bulk-streams" action={bulkEditStreams}>
+            <input type="hidden" name="runId" value={run.id} /><input type="hidden" name="returnTo" value={qs({})} />
+          </form>
+          <BulkStreamBar canStatus={canStatus} rooms={rooms.map(r => String(r.name))} team={team} />
+          <p className="small muted" style={{ margin: '0 0 6px' }}>Tick rows (or the box by Date for all shown) to change status, room or admin in bulk. Drag a heading&rsquo;s edge to resize a column; double-click to reset.</p>
           <div className="table-wrap sticky-matrix run-scroll" data-tour="run-table">
             <table className="compact one-line freeze4" data-colkey="run-list" data-frozen="4">
               <thead>
                 <tr>
-                  <SortHeader label="Date" k="date" sort={sort} dir={dir} params={sortParams}><ColGrip col={1} /></SortHeader>
+                  <SortHeader label="Date" k="date" sort={sort} dir={dir} params={sortParams} before={<SelectAllBox formId="bulk-streams" />}><ColGrip col={1} /></SortHeader>
                   <th>Time<ColGrip col={2} /></th>
                   <SortHeader label="Host" k="host" sort={sort} dir={dir} params={sortParams}><ColGrip col={3} /></SortHeader>
                   <SortHeader label="Brand" k="brand" sort={sort} dir={dir} params={sortParams}><ColGrip col={4} /></SortHeader>
@@ -366,60 +372,10 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                 </tr>
               </thead>
               <tbody>
-                {shown.map(s => sp.edit === String(s.id) ? (
-                  <tr key={s.id} id={'s' + s.id} className="row-editing">
-                    <td><input form={'f' + s.id} type="date" name="date" min={start} max={end} defaultValue={s.date} aria-label="Date" /></td>
-                    <td className="nw">
-                      <input form={'f' + s.id} name="start" className="hhmm" defaultValue={formatTime(s.start_min)} aria-label="Start (24-hour, e.g. 20:00)" title="Start, 24-hour clock (e.g. 20:00)" pattern="[0-2]?[0-9]:[0-5][0-9]" required />
-                      {'\u2013'}
-                      <input form={'f' + s.id} name="end" className="hhmm" defaultValue={formatTime(s.end_min % 1440)} aria-label="End (24-hour, e.g. 22:00)" title="End, 24-hour clock (e.g. 22:00; 00:00 = midnight)" pattern="[0-2]?[0-9]:[0-5][0-9]" required />
-                    </td>
-                    <td>
-                      <select form={'f' + s.id} name="hostId" defaultValue={s.host_id ?? ''} aria-label="Host">
-                        <option value="">No host</option>
-                        {hosts.map(h => <option key={h.id} value={h.id}>{h.name}{h.active ? '' : ' (inactive)'}</option>)}
-                      </select>
-                    </td>
-                    <td>
-                      <select form={'f' + s.id} name="brand" defaultValue={s.brand} aria-label="Brand">
-                        {[...new Set([s.brand, ...brands.map(b => b.name)])].map(b => <option key={b}>{b}</option>)}
-                      </select>
-                    </td>
-                    <td className="nw">
-                      <select form={'f' + s.id} name="period" defaultValue={s.period} aria-label="Period">
-                        <option value="BAU">BAU</option><option value="MEGA">MEGA</option>
-                      </select>
-                      <select form={'f' + s.id} name="sale" defaultValue={s.sale} aria-label="Sale (Mega only)">
-                        <option value="">(no sale)</option>
-                        {[...new Set([s.sale, ...sales.map(x => x.name)].filter(Boolean))].map(x => <option key={x}>{x}</option>)}
-                      </select>
-                    </td>
-                    <td>
-                      <select form={'f' + s.id} name="platform" defaultValue={s.platform} aria-label="Platform">
-                        {PLATFORMS.map(p => <option key={p}>{p}</option>)}
-                      </select>
-                    </td>
-                    <td>
-                      <select form={'f' + s.id} name="room" defaultValue={s.room} aria-label="Room">
-                        <option value="">None</option>
-                        {[...new Set([...rooms.map(r => String(r.name)), ...(s.room ? [String(s.room)] : [])])].map(r => <option key={r}>{r}</option>)}
-                      </select>
-                    </td>
-                    <td className="nw">{adminsFor(s).length ? adminsFor(s).map(a => <span key={a} className="person-pill" style={{ '--bc': adminColor.get(a.toLowerCase()) } as React.CSSProperties}>{a}</span>) : <span className="muted small">No admin</span>}</td>
-                    <td colSpan={2} className="nw">
-                      <form id={'f' + s.id} action={updateStream} className="row-actions">
-                        <input type="hidden" name="id" value={s.id} /><input type="hidden" name="runId" value={run.id} />
-                        <button className="primary" type="submit">Save</button>
-                        <Link href={qs({}) + `#s${s.id}`}>Cancel</Link>
-                        <span className="small muted">Warnings re-check on save</span>
-                      </form>
-                    </td>
-                    <td /><td /><td /><td />
-                  </tr>
-                ) : (
+                {shown.map(s => (
                   <Fragment key={s.id}>
-                  <tr id={'s' + s.id} className={s.status === 'confirmed' ? 'row-confirmed' : undefined}>
-                    <td className="nw">{fmtDate(s.date)}</td>
+                  <tr id={'s' + s.id} className={sp.edit === String(s.id) ? 'row-editing' : s.status === 'confirmed' ? 'row-confirmed' : undefined}>
+                    <td className="nw"><input key={'cb' + s.id + (sp.t || '')} type="checkbox" name="ids" value={s.id} form="bulk-streams" className="row-cb" aria-label={`Tick ${s.brand} ${fmtDate(s.date)}`} />{fmtDate(s.date)}</td>
                     <td className="nw">{fmtRange(s.start_min, s.end_min)}</td>
                     <td className="nw">{s.host_name || <span className="badge bad tip" tabIndex={0} data-tip={'No host:\n' + (issues.get(s.id)?.find(i => i.tag === 'No host')?.detail || FLAG_HELP['No host'])}>No host</span>}</td>
                     <td className="nw"><BrandPill brand={s.brand} color={brandEdge[s.brand]} /></td>
@@ -481,6 +437,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                           <Link href={qs({ edit: String(s.id) }) + `#s${s.id}`}>Edit</Link>
                           <form action={deleteStream}>
                             <input type="hidden" name="id" value={s.id} /><input type="hidden" name="runId" value={run.id} />
+                            <input type="hidden" name="returnTo" value={qs({})} />
                             <ConfirmButton className="link danger" message="Remove this stream from this version?">Remove</ConfirmButton>
                           </form>
                         </span>
@@ -495,6 +452,60 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                       ))}
                     </td>
                   </tr>
+                  {sp.edit === String(s.id) && s.status !== 'confirmed' && (
+                    <tr className="comment-row edit-row">
+                      <td colSpan={13}>
+                        <form action={updateStream} className="comment-panel edit-panel">
+                          <strong>Edit {s.brand}, {fmtDate(s.date)} {fmtRange(s.start_min, s.end_min)}</strong>
+                          <input type="hidden" name="id" value={s.id} /><input type="hidden" name="runId" value={run.id} />
+                          <input type="hidden" name="returnTo" value={qs({})} />
+                          <div className="edit-grid">
+                            <label className="field">Date<input type="date" name="date" min={start} max={end} defaultValue={s.date} required /></label>
+                            <label className="field">Start
+                              <input name="start" className="hhmm" defaultValue={formatTime(s.start_min)} title="Start, 24-hour clock (e.g. 20:00)" pattern="[0-2]?[0-9]:[0-5][0-9]" required />
+                            </label>
+                            <label className="field">End
+                              <input name="end" className="hhmm" defaultValue={formatTime(s.end_min % 1440)} title="End, 24-hour clock (e.g. 22:00; 00:00 = midnight)" pattern="[0-2]?[0-9]:[0-5][0-9]" required />
+                            </label>
+                            <label className="field">Host
+                              <select name="hostId" defaultValue={s.host_id ?? ''}>
+                                <option value="">No host</option>
+                                {hosts.map(h => <option key={h.id} value={h.id}>{h.name}{h.active ? '' : ' (inactive)'}</option>)}
+                              </select>
+                            </label>
+                            <label className="field">Brand
+                              <select name="brand" defaultValue={s.brand}>
+                                {[...new Set([s.brand, ...brands.map(b => b.name)])].map(b => <option key={b}>{b}</option>)}
+                              </select>
+                            </label>
+                            <label className="field">Period
+                              <select name="period" defaultValue={s.period}><option value="BAU">BAU</option><option value="MEGA">MEGA</option></select>
+                            </label>
+                            <label className="field">Sale (Mega only)
+                              <select name="sale" defaultValue={s.sale}>
+                                <option value="">(no sale)</option>
+                                {[...new Set([s.sale, ...sales.map(x => x.name)].filter(Boolean))].map(x => <option key={x}>{x}</option>)}
+                              </select>
+                            </label>
+                            <label className="field">Platform
+                              <select name="platform" defaultValue={s.platform}>{PLATFORMS.map(p => <option key={p}>{p}</option>)}</select>
+                            </label>
+                            <label className="field">Room
+                              <select name="room" defaultValue={s.room}>
+                                <option value="">None</option>
+                                {[...new Set([...rooms.map(r => String(r.name)), ...(s.room ? [String(s.room)] : [])])].map(r => <option key={r}>{r}</option>)}
+                              </select>
+                            </label>
+                          </div>
+                          <div className="row-actions">
+                            <button className="primary" type="submit">Save</button>
+                            <Link href={qs({}) + `#s${s.id}`}>Cancel</Link>
+                            <span className="small muted">Warnings re-check on save. Admin and comments are changed in the row itself.</span>
+                          </div>
+                        </form>
+                      </td>
+                    </tr>
+                  )}
                   {sp.c === String(s.id) && (
                     <tr className="comment-row">
                       <td colSpan={13}>

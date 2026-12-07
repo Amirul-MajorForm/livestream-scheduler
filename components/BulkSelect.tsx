@@ -11,7 +11,7 @@ function boxes(formId: string) {
   return form ? (Array.from(form.elements).filter(e => (e as HTMLInputElement).name === 'ids') as HTMLInputElement[]) : [];
 }
 
-function useCount(formId: string) {
+export function useCount(formId: string) {
   const [count, setCount] = useState({ checked: 0, total: 0 });
   useEffect(() => {
     const update = () => { const b = boxes(formId); setCount({ checked: b.filter(x => x.checked).length, total: b.length }); };
