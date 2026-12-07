@@ -1,13 +1,21 @@
 'use client';
 
+import { useState } from 'react';
 import { useCount } from './BulkSelect';
 
 /**
  * Floating bar for bulk edits on the schedule table: appears once rows are ticked. The row
  * checkboxes belong to the form via form="bulk-streams".
  */
-export default function BulkStreamBar({ canStatus, rooms, team }: { canStatus: boolean; rooms: string[]; team: string[] }) {
+type Opts = {
+  canStatus: boolean; rooms: string[]; team: string[];
+  hosts: { id: number; name: string; active: boolean }[]; brands: string[]; sales: string[]; platforms: string[];
+  minDate: string; maxDate: string;
+};
+
+export default function BulkStreamBar({ canStatus, rooms, team, hosts, brands, sales, platforms, minDate, maxDate }: Opts) {
   const { checked } = useCount('bulk-streams');
+  const [more, setMore] = useState(false);
   const untick = () => {
     const form = document.getElementById('bulk-streams') as HTMLFormElement | null;
     if (!form) return;
@@ -35,6 +43,38 @@ export default function BulkStreamBar({ canStatus, rooms, team }: { canStatus: b
         {team.map(n => <option key={n} value={'add:' + n}>Add {n}</option>)}
         <option value="__clear">Clear admins</option>
       </select>
+      <button type="button" className="link" onClick={() => setMore(m => !m)} aria-expanded={more}>{more ? 'Fewer fields' : 'More fields'}</button>
+      {more && (
+        <div className="bulk-more">
+          <select name="period" form="bulk-streams" defaultValue="" aria-label="Period for ticked rows">
+            <option value="">Period: no change</option>
+            <option value="BAU">BAU</option>
+            <option value="MEGA">MEGA</option>
+          </select>
+          <select name="sale" form="bulk-streams" defaultValue="__keep" aria-label="Sale for ticked rows">
+            <option value="__keep">Sale: no change</option>
+            {sales.map(x => <option key={x} value={x}>{x}</option>)}
+            <option value="">No sale</option>
+          </select>
+          <select name="hostId" form="bulk-streams" defaultValue="__keep" aria-label="Host for ticked rows">
+            <option value="__keep">Host: no change</option>
+            {hosts.filter(h => h.active).map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
+            <option value="">No host</option>
+          </select>
+          <select name="brand" form="bulk-streams" defaultValue="" aria-label="Brand for ticked rows">
+            <option value="">Brand: no change</option>
+            {brands.map(b => <option key={b} value={b}>{b}</option>)}
+          </select>
+          <select name="platform" form="bulk-streams" defaultValue="" aria-label="Platform for ticked rows">
+            <option value="">Platform: no change</option>
+            {platforms.map(p => <option key={p} value={p}>{p}</option>)}
+          </select>
+          <label className="bulk-field">Date <input type="date" name="date" form="bulk-streams" min={minDate} max={maxDate} /></label>
+          <label className="bulk-field">Start <input name="start" form="bulk-streams" className="hhmm" placeholder="20:00" pattern="[0-2]?[0-9]:[0-5][0-9]" title="24-hour, e.g. 20:00. Blank = no change. If you only change the start, the length stays the same." /></label>
+          <label className="bulk-field">End <input name="end" form="bulk-streams" className="hhmm" placeholder="22:00" pattern="[0-2]?[0-9]:[0-5][0-9]" title="24-hour, e.g. 22:00 (00:00 = midnight). Blank = no change." /></label>
+          <span className="muted small">Only tentative rows change. Blank means no change.</span>
+        </div>
+      )}
       <button type="submit" form="bulk-streams" className="primary">Apply</button>
       <button type="submit" form="bulk-streams" name="op" value="remove" className="link danger"
         onClick={e => { if (!confirm(`Remove ${checked} ticked stream(s) from this version? Confirmed ones are kept.`)) e.preventDefault(); }}>Remove</button>

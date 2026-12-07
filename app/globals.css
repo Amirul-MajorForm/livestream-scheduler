@@ -832,3 +832,8 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   max-width: calc(100vw - 32px); padding: 10px 14px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 12px;
   box-shadow: 0 12px 32px rgba(0,0,0,.22); }
 .bulk-float select { font-size: 12.5px; padding: 4px 6px; }
+
+.bulk-more { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.bulk-more .bulk-field { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; }
+.bulk-more input { font-size: 12.5px; padding: 3px 6px; }
+.bulk-more input.hhmm { width: 64px; }

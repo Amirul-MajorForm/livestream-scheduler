@@ -397,6 +397,46 @@ export async function bulkEditStreams(f: FormData) {
     back(to, `Removed ${gone.length} stream${gone.length === 1 ? '' : 's'}` + (rows.length > gone.length ? ` (${rows.length - gone.length} confirmed kept)` : ''));
   }
 
+  // Any other column (tentative rows only, like editing one by one). Blank / "no change" leaves it alone.
+  const B = {
+    date: s(f, 'date'), start: s(f, 'start') ? parseTimeInput(f.get('start')) : null, end: s(f, 'end') ? parseTimeInput(f.get('end')) : null,
+    host: f.get('hostId') == null ? '__keep' : String(f.get('hostId')), brand: s(f, 'brand'), period: s(f, 'period').toUpperCase(),
+    sale: f.get('sale') == null ? '__keep' : String(f.get('sale')), platform: s(f, 'platform'),
+  };
+  if ((s(f, 'start') && B.start == null) || (s(f, 'end') && B.end == null)) back(to, 'Times must be 24-hour, e.g. 20:00', 'bad');
+  if (B.platform && !parsePlatforms(B.platform)) back(to, 'Platform must be TikTok, Shopee or TikTok & Shopee', 'bad');
+  if (B.period && !['BAU', 'MEGA'].includes(B.period)) back(to, 'Period must be BAU or MEGA', 'bad');
+  const anyField = B.date || B.start != null || B.end != null || B.host !== '__keep' || B.brand || B.period || B.sale !== '__keep' || B.platform;
+  if (anyField) {
+    const host = B.host && B.host !== '__keep' ? await one('SELECT id, name FROM hosts WHERE id = $1', [Number(B.host)]) : null;
+    let changed = 0, locked = 0, badTime = 0;
+    for (const r of rows) {
+      if (r.status === 'confirmed') { locked++; continue; }
+      const len = r.end_min - r.start_min;
+      let start = B.start ?? r.start_min, end = B.end != null ? (B.end === 0 ? 1440 : B.end) : (B.start != null ? B.start + len : r.end_min);
+      if (end <= start) { badTime++; continue; }
+      const period = B.period || r.period;
+      const next = {
+        date: B.date || r.date, start_min: start, end_min: end,
+        host_id: B.host === '__keep' ? r.host_id : host?.id ?? null, host_name: B.host === '__keep' ? r.host_name : host?.name ?? '',
+        brand: B.brand || r.brand, period, platform: B.platform || r.platform,
+        sale: period !== 'MEGA' ? '' : B.sale !== '__keep' ? B.sale : r.sale,
+      };
+      const desc = describeChange(r, { ...r, ...next });
+      if (desc === 'no changes') continue;
+      await query(`UPDATE scheduled_streams SET date=$3, start_min=$4, end_min=$5, host_id=$6, host_name=$7, brand=$8, period=$9, platform=$10, sale=$11, edited=TRUE
+        WHERE run_id=$1 AND id=$2 AND status='tentative'`,
+        [runId, r.id, next.date, next.start_min, next.end_min, next.host_id, next.host_name, next.brand, next.period, next.platform, next.sale]);
+      await rekey(r.month_id, streamKey(r), streamKey(next));
+      await logStream(r.month_id, streamKey(next), runId, 'Edited', desc + ' (bulk)', user.email);
+      Object.assign(r, next);
+      changed++;
+    }
+    done.push(`edited ${changed}`);
+    if (locked) skipped.push(`${locked} confirmed left as they were (set them to Tentative to edit)`);
+    if (badTime) skipped.push(`${badTime} skipped because the end would be before the start`);
+  }
+
   // Room (tentative rows from December 2026 on).
   const room = f.get('room');
   if (room != null && room !== '__keep') {

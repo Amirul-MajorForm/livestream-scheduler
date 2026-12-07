@@ -350,8 +350,11 @@ export default async function RunPage({ params, searchParams }: { params: Promis
           <form id="bulk-streams" action={bulkEditStreams}>
             <input type="hidden" name="runId" value={run.id} /><input type="hidden" name="returnTo" value={qs({})} />
           </form>
-          <BulkStreamBar canStatus={canStatus} rooms={rooms.map(r => String(r.name))} team={team} />
-          <p className="small muted" style={{ margin: '0 0 6px' }}>Tick rows (or the box by Date for all shown) to change status, room or admin in bulk. Drag a heading&rsquo;s edge to resize a column; double-click to reset.</p>
+          <BulkStreamBar canStatus={canStatus} rooms={rooms.map(r => String(r.name))} team={team}
+            hosts={hosts.map(h => ({ id: Number(h.id), name: String(h.name), active: !!h.active }))}
+            brands={brands.map(b => String(b.name))} sales={[...new Set(sales.map(x => String(x.name)))]} platforms={PLATFORMS}
+            minDate={start} maxDate={end} />
+          <p className="small muted" style={{ margin: '0 0 6px' }}>Tick rows (or the box by Date for all shown) to change any column in bulk (More fields for period, host, brand, time and so on). Drag a heading&rsquo;s edge to resize a column; double-click to reset.</p>
           <div className="table-wrap sticky-matrix run-scroll" data-tour="run-table">
             <table className="compact one-line freeze4" data-colkey="run-list" data-frozen="4">
               <thead>
