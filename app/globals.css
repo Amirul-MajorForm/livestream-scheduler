@@ -329,7 +329,11 @@ details.card > summary { font-weight: 600; }
 .slotbtn.added { outline: 3px solid var(--accent); outline-offset: -1px; }
 .slotbtn.removed { outline: 3px dashed var(--accent); outline-offset: -1px; background: var(--accent-light); }
 .slotbtn:disabled { cursor: not-allowed; }
-.avail-scroll { overflow-x: auto; }
+.avail-scroll { overflow: auto; max-height: calc(100dvh - 150px); min-height: 320px; }
+/* Freeze the date/time header while scrolling down the month. */
+.avail.hourly thead { position: sticky; top: 0; z-index: 3; }
+.avail.hourly thead th.date { z-index: 4; }
+.avail.hourly select.copy-to { font-size: 11.5px; padding: 1px 4px; height: 22px; color: var(--text-secondary); }
 .avail.hourly th, .avail.hourly td { padding: 1px; border-bottom: 1px solid var(--border); text-align: center; }
 .avail.hourly thead th { background: var(--surface-alt); font-size: 11px; color: var(--text-secondary); letter-spacing: 0; text-transform: none; white-space: nowrap; }
 .avail.hourly tr.blocks th.block { padding-top: 4px; border-bottom: 0; border-left: 2px solid var(--border); }

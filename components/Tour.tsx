@@ -99,7 +99,7 @@ const HOST_STEPS: Step[] = [
   { on: l => l.pathname === '/host', go: toHost('schedule'), target: 'host-tabs', title: 'Two tabs',
     body: 'My availability is where you tell us when you can stream. My schedule shows your confirmed streams.' },
   { on: hostTab('availability'), go: toHost('availability'), target: 'avail-grid', title: 'Tap the times you can do',
-    body: 'Each box is one hour. Tap to tick it (green). Streams are 2 hours long, so tick both hours of a block (e.g. 8 and 9 for 8–10PM). Tap a date to fill the whole day, or a time at the top to fill it every day. Use “Copy to all” to repeat a weekday.' },
+    body: 'Each box is one hour. Tap to tick it (green). Streams are 2 hours long, so tick both hours of a block (e.g. 8 and 9 for 8–10PM). Tap a date to fill the whole day, or a time at the top to fill it every day. Use “Copy to” on any day to repeat its hours on that weekday, every day, weekdays or weekends.' },
   { on: hostTab('availability'), go: toHost('availability'), target: 'avail-save', title: 'Save',
     body: 'Press Save availability when you’re done. You can come back and change it until the ops team locks the month.' },
   { on: hostTab('schedule'), go: toHost('schedule'), target: 'host-schedule', title: 'Your schedule',

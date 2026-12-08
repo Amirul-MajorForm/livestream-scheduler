@@ -79,11 +79,13 @@ export default function AvailabilityGrid({ hostId, monthId, year, month, initial
     const all = days.every(d => hours.every(h => n.has(k(d.iso, h))));
     days.forEach(d => hours.forEach(h => setHour(n, k(d.iso, h), !all)));
   });
-  /** Copies the hour pattern of the first <weekday> of the month to every <weekday>. */
-  const copyWeekday = (dow: number) => update(n => {
-    const first = days.find(d => d.dow === dow)!;
-    const pattern = HOURS.map(h => n.has(k(first.iso, h)));
-    days.filter(d => d.dow === dow).forEach(d => HOURS.forEach((h, i) => setHour(n, k(d.iso, h), pattern[i])));
+  /** Copies one day's hours to other days: the same weekday, every day, weekdays or weekends. */
+  const copyTo = (from: string, target: string) => update(n => {
+    const src = days.find(d => d.iso === from)!;
+    const pattern = HOURS.map(h => n.has(k(src.iso, h)));
+    const match = (d: (typeof days)[number]) =>
+      target === 'dow' ? d.dow === src.dow : target === 'weekdays' ? !d.weekend : target === 'weekends' ? d.weekend : true;
+    days.filter(match).forEach(d => HOURS.forEach((h, i) => setHour(n, k(d.iso, h), pattern[i])));
   });
 
   async function readMessage() {
@@ -198,7 +200,7 @@ export default function AvailabilityGrid({ hostId, monthId, year, month, initial
       {editable && (
         <p className="muted small" style={{ marginTop: 0 }}>
           Tap each hour you can stream. Streams are 2 hours long (10&ndash;12, 12&ndash;2, &hellip;), so tick <strong>both hours of a block</strong> to be booked in it;
-          a single hour on its own shows faded. Tap a date for the whole day, or a time at the top for that time every day.
+          a single hour on its own shows faded. Tap a date for the whole day, or a time at the top for that time every day. Use <strong>Copy to</strong> on any day to repeat its hours on all the same weekday, all days, weekdays or weekends.
         </p>
       )}
       <div className="avail-scroll" data-tour="avail-grid">
@@ -251,11 +253,15 @@ export default function AvailabilityGrid({ hostId, monthId, year, month, initial
                   })}
                   {editable && (
                     <td className="copy-col">
-                      {d.d <= 7 && (
-                        <button type="button" className="link small" onClick={() => copyWeekday(d.dow)} title={`Copy this day's hours to every ${DOW[d.dow]} in the month`}>
-                          Copy to all {DOW[d.dow]}
-                        </button>
-                      )}
+                      <select className="copy-to" value="" aria-label={`Copy ${DOW[d.dow]} ${d.d}'s hours to other days`}
+                        title="Copy this day's hours to other days (replaces their hours)"
+                        onChange={e => { if (e.target.value) copyTo(d.iso, e.target.value); }}>
+                        <option value="">Copy to…</option>
+                        <option value="dow">All {DOW[d.dow]}</option>
+                        <option value="all">All days</option>
+                        <option value="weekdays">All weekdays</option>
+                        <option value="weekends">All weekends</option>
+                      </select>
                     </td>
                   )}
                 </tr>
