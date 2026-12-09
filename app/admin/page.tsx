@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { query } from '@/lib/db';
 import { monthLabel } from '@/lib/data';
 import Flash from '@/components/Flash';
+import AvailabilityUpdates from '@/components/AvailabilityUpdates';
 import { createMonth } from './actions';
 import StartTourButton from '@/components/StartTourButton';
 import TypedGreeting from '@/components/TypedGreeting';
@@ -35,6 +36,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
         </div>
       </div>
       <Flash sp={sp} />
+      <AvailabilityUpdates returnTo="/admin" />
       <Guide hasMonths={months.length > 0} />
       <div className="table-wrap" data-tour="months-table">
         <table>

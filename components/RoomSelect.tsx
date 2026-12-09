@@ -28,7 +28,7 @@ export default function RoomSelect({ runId, id, value, rooms, colors, save, labe
           const res = await save(runId, id, next).catch(() => ({ ok: false, error: 'Could not save. Try again.' }));
           setBusy(false);
           if (!res.ok) { setRoom(before); setError(res.error || 'Could not save'); return; }
-          router.refresh();
+          router.refresh(); window.dispatchEvent(new Event('activity-changed'));
         }}>
         <option value="">No room</option>
         {options.map(r => <option key={r} value={r}>{r}</option>)}

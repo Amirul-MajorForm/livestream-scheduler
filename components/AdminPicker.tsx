@@ -56,7 +56,7 @@ export default function AdminPicker({ runId, id, value, team, colors, save, labe
     setBusy(false);
     if (!res.ok) { setNames(before); setError(res.error || 'Could not save'); return; }
     if ('admins' in res && res.admins) setNames(res.admins);
-    router.refresh(); // updates the history tooltip and filters; keeps your scroll position
+    router.refresh(); window.dispatchEvent(new Event('activity-changed')); // updates the history tooltip and filters; keeps your scroll position
   };
   const toggle = (n: string) => commit(names.includes(n) ? names.filter(x => x !== n) : [...names, n]);
 

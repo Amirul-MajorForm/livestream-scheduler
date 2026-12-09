@@ -5,6 +5,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import Tour from './Tour';
 import ThemeToggle from './ThemeToggle';
+import ChangeLog from './ChangeLog';
 
 export type NavIcon = 'calendar' | 'users' | 'layers' | 'sliders' | 'upload' | 'clock' | 'back' | 'dollar' | 'chart';
 
@@ -76,7 +77,7 @@ export default function AppShell({ user, links, children }: {
           <button type="button" aria-label="Open menu" onClick={() => setOpen(true)} style={{ padding: 6 }}><Icon name="menu" /></button>
           <span className="title">{active?.label || 'Livestream'}</span>
         </header>
-        <main>{children}</main>
+        <main>{children}{user.role === 'admin' && <Suspense fallback={null}><ChangeLog /></Suspense>}</main>
       </div>
     </div>
   );

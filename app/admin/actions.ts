@@ -1,9 +1,12 @@
 'use server';
 
+import { after } from 'next/server';
+import { logActivity } from '@/lib/activity';
+
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import bcrypt from 'bcryptjs';
-import { requireAdmin } from '@/lib/auth';
+import { requireAdmin, getUser } from '@/lib/auth';
 import { query, one, tx } from '@/lib/db';
 import { runAndSave, importDataset, monthLabel } from '@/lib/data';
 import { parseWorkbook } from '@/lib/workbook';
@@ -15,6 +18,11 @@ const s = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
 const n = (f: FormData, k: string) => { const v = s(f, k); return v === '' ? null : Number(v); };
 function back(path: string, msg?: string, kind: 'ok' | 'bad' = 'ok'): never {
   const [base, hash] = path.split('#');
+  // Every successful change lands here with its message: keep it in the page's change history.
+  if (msg && kind === 'ok') {
+    const who = getUser();
+    after(async () => { await logActivity(base, msg, (await who)?.email || ''); });
+  }
   revalidatePath(base.split('?')[0]);
   const sep = base.includes('?') ? '&' : '?';
   // t= makes each success unique so pages can remount (reset) their add forms after it.
@@ -296,7 +304,10 @@ export async function setStreamAdmins(runId: number, id: number, names: string[]
   const row = await streamRow(Number(id), Number(runId));
   if (!row) return { ok: false, error: 'That stream is no longer in this version. Reload the page.' };
   const prev = await setAdmin(row.month_id, streamKey(row), value, user.email);
-  if (prev !== value) await logStream(row.month_id, streamKey(row), Number(runId), 'Admin', `${prev || 'none'} → ${value || 'none'}`, user.email);
+  if (prev !== value) {
+    await logStream(row.month_id, streamKey(row), Number(runId), 'Admin', `${prev || 'none'} → ${value || 'none'}`, user.email);
+    await logActivity(`/admin/runs/${runId}`, `Admin for ${streamLabel(row)}: ${prev || 'none'} → ${value || 'none'}`, user.email);
+  }
   return { ok: true, admins: splitAdmins(value) };
 }
 
@@ -313,6 +324,7 @@ export async function setStreamRoom(runId: number, id: number, room: string): Pr
   const done = await query(`UPDATE scheduled_streams SET room = $3, edited = TRUE WHERE id = $1 AND run_id = $2 AND status = 'tentative' RETURNING id`, [id, runId, name]);
   if (!done.length) return { ok: false, error: 'Confirmed: set it back to Tentative first' };
   await logStream(before.month_id, streamKey(before), Number(runId), 'Edited', `room ${before.room || 'none'} → ${name || 'none'}`, user.email);
+  await logActivity(`/admin/runs/${runId}`, `Room for ${streamLabel(before)}: ${before.room || 'none'} → ${name || 'none'}`, user.email);
   revalidatePath(`/admin/runs/${runId}`);
   return { ok: true };
 }
@@ -337,6 +349,14 @@ export async function saveStatusEditors(f: FormData) {
 }
 
 /** Where to go back to after a status change: the page the form came from (same run only). */
+/** "Tue 1 Dec 20:00 Blackmores (Ler)" for the change history. */
+function streamLabel(r: Record<string, any>) {
+  const d = new Date(String(r.date).slice(0, 10) + 'T00:00:00Z');
+  const day = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const t = String(Math.floor(r.start_min / 60)).padStart(2, '0') + ':' + String(r.start_min % 60).padStart(2, '0');
+  return `${day} ${t} ${r.brand}${r.host_name ? ' (' + r.host_name + ')' : ''}`;
+}
+
 function returnPath(f: FormData, runId: number | null) {
   const r = s(f, 'returnTo');
   return r.startsWith(`/admin/runs/${runId}`) ? r : `/admin/runs/${runId}`;
@@ -901,4 +921,15 @@ export async function removeSale(f: FormData) {
   await query('DELETE FROM stream_sales WHERE id = $1', [Number(s(f, 'id'))]);
   const returnTo = s(f, 'returnTo');
   back(returnTo.startsWith('/admin/months/') ? returnTo : '/admin', 'Sales entry removed');
+}
+
+/** Clears the "availability updates" notice for the listed changes. */
+export async function markAvailabilitySeen(f: FormData) {
+  const user = await requireAdmin();
+  const ids = s(f, 'ids').split(',').map(Number).filter(Number.isInteger);
+  if (ids.length) await query('UPDATE availability_changes SET seen_at = now(), seen_by = $2 WHERE id = ANY($1::int[]) AND seen_at IS NULL', [ids, user.email]);
+  const to = s(f, 'returnTo');
+  const path = to.startsWith('/admin') ? to : '/admin';
+  revalidatePath(path.split('?')[0]);
+  redirect(path);
 }

@@ -6,6 +6,7 @@ import { fmtDate, fmtDateTime, fmtRange, pct, SLOTS } from '@/lib/format';
 import { isoDate } from '@/lib/workbook';
 import { mergeHours } from '@/lib/hours';
 import Flash from '@/components/Flash';
+import AvailabilityUpdates from '@/components/AvailabilityUpdates';
 import ConfirmButton from '@/components/ConfirmButton';
 import SubmitButton from '@/components/SubmitButton';
 import AvailabilityGrid from '@/components/AvailabilityGrid';
@@ -16,6 +17,7 @@ import SalesTable from '@/components/SalesTable';
 import SortTable from '@/components/SortTable';
 import BrandPill from '@/components/BrandPill';
 import { loadBrandColors } from '@/lib/brandPalette';
+import { BRAND_PALETTE } from '@/lib/colors';
 import { loadMonthSales, hasSales, missingRate, type SaleRow } from '@/lib/salesData';
 import { money, splitHosts } from '@/lib/earnings';
 import {
@@ -59,6 +61,7 @@ export default async function MonthPage({ params, searchParams }: { params: Prom
         {TABS.map(([k, label]) => <Link key={k} href={`/admin/months/${m.id}?tab=${k}`} className={tab === k ? 'on' : ''}>{label}</Link>)}
       </div>
       <Flash sp={sp} />
+      <AvailabilityUpdates monthId={m.id} returnTo={`/admin/months/${m.id}?tab=${tab}`} />
       <div key={sp.t || ''}>
       {tab === 'setup' && <SetupTab m={m} />}
       {tab === 'commitments' && <CommitmentsTab m={m} />}
@@ -348,12 +351,20 @@ async function AvailabilityTab({ m, hostId, sp }: { m: MonthRow; hostId: number 
       </>
     );
   }
-  const [hostRows, counts, subs, users] = await Promise.all([
+  const [hostRows, counts, subs, users, saleRows] = await Promise.all([
     query('SELECT id, name FROM hosts WHERE active ORDER BY name'),
     query(`SELECT host_id, date, count(*)::int AS n, array_agg(hour ORDER BY hour) AS hours FROM availability WHERE date BETWEEN $1 AND $2 GROUP BY host_id, date`, [start, end]),
     query('SELECT host_id, submitted_at FROM availability_submissions WHERE month_id = $1', [m.id]),
     query("SELECT host_id FROM users WHERE role = 'host'"),
+    query('SELECT name, day FROM sale_days WHERE month_id = $1 ORDER BY day', [m.id]),
   ]);
+  // Sale days (D-Days): "Double digit D-1" -> group "Double digit", tag "D-1"; each group gets a colour.
+  const saleOf = new Map<number, { name: string; group: string; tag: string }>(saleRows.map(x => {
+    const name = String(x.name), mt = name.match(/^(.*?)\s*(D-?\s*(?:Day|\d+))\s*$/i);
+    return [Number(x.day), { name, group: (mt ? mt[1] : name).trim() || name, tag: mt ? mt[2].replace(/\s+/g, '') : 'Sale' }];
+  }));
+  const groups = [...new Set([...saleOf.values()].map(x => x.group))];
+  const groupColor = (g: string) => BRAND_PALETTE[(groups.indexOf(g) + 2) % BRAND_PALETTE.length].edge;
   const cnt = new Map(counts.map(c => [c.host_id + '|' + c.date, c.n]));
   const hoursOf = new Map<string, number[]>(counts.map(c => [c.host_id + '|' + c.date, c.hours]));
   // 2-hour stream blocks a host can actually be booked in (both hours ticked).
@@ -407,18 +418,27 @@ async function AvailabilityTab({ m, hostId, sp }: { m: MonthRow; hostId: number 
           <button type="submit" className="primary">Paste message</button>
         </div>
       </form>
-      <div className="table-wrap">
+      {groups.length > 0 && (
+        <div className="dday-legend small">
+          <span className="muted">Sale days:</span>
+          {groups.map(g => <span key={g} className="dday-key"><i style={{ background: groupColor(g) }} />{g}</span>)}
+        </div>
+      )}
+      <div className="table-wrap sticky-matrix avail-matrix">
         <table className="matrix" data-tour="avail-matrix">
           <thead>
             <tr>
-              <SortHeader label="Host" k="host" sort={sort} dir={dir} params={sortParams} />
-              <SortHeader label="Status" k="status" sort={sort} dir={dir} params={sortParams} />
-              <SortHeader label="Hours (month)" k="slots" sort={sort} dir={dir} params={sortParams} className="num" />
+              <SortHeader label="Host" k="host" sort={sort} dir={dir} params={sortParams} className="sticky-col fc1" />
+              <SortHeader label="Status" k="status" sort={sort} dir={dir} params={sortParams} className="sticky-col fc2" />
+              <SortHeader label="Hours" k="slots" sort={sort} dir={dir} params={sortParams} className="num sticky-col fc3" />
               {dayList.map(d => {
                 const dow = new Date(d + 'T00:00:00Z').getUTCDay();
+                const sale = saleOf.get(Number(d.slice(8)));
                 return (
-                  <th key={d} title={fmtDate(d)} className={'daycol' + (dow === 0 || dow === 6 ? ' wkend' : '')}>
+                  <th key={d} title={fmtDate(d) + (sale ? ': ' + sale.name : '')} className={'daycol' + (dow === 0 || dow === 6 ? ' wkend' : '') + (sale ? ' dday' : '')}
+                    style={sale ? { boxShadow: `inset 0 3px 0 ${groupColor(sale.group)}` } : undefined}>
                     <span className="dow">{'SMTWTFS'[dow]}</span>{Number(d.slice(8))}
+                    {sale && <span className="dtag" style={{ background: groupColor(sale.group) }}>{sale.tag}</span>}
                   </th>
                 );
               })}
@@ -429,20 +449,21 @@ async function AvailabilityTab({ m, hostId, sp }: { m: MonthRow; hostId: number 
               const total = totalOf(h.id);
               return (
                 <tr key={h.id}>
-                  <td className="h"><Link href={`/admin/months/${m.id}?tab=availability&host=${h.id}`}>{h.name}</Link></td>
-                  <td className="h">
+                  <td className="h sticky-col fc1"><Link href={`/admin/months/${m.id}?tab=availability&host=${h.id}`}>{h.name}</Link></td>
+                  <td className="h sticky-col fc2">
                     {sub.has(h.id) ? <span className="badge ok">Submitted</span>
                       : total > 0 ? <span className="badge" title="Availability exists but the host hasn't saved it themselves (e.g. imported or entered by ops)">Entered by ops</span>
                         : <span className="badge warn">Not yet</span>}
                     {!hasLogin.has(h.id) && <span className="badge" title="No login: ops must enter availability"> No login</span>}
                   </td>
-                  <td className="num" data-tip={`${h.name}:\n${total} hours available this month`}>{total}</td>
+                  <td className="num sticky-col fc3" data-tip={`${h.name}:\n${total} hours available this month`}>{total}</td>
                   {dayList.map(d => {
                     const v = cnt.get(h.id + '|' + d) || 0;
                     const hs = hoursOf.get(h.id + '|' + d) || [];
                     const tip = h.name + ', ' + fmtDate(d) + ':\n' + (v ? mergeHours(hs) + `\n${v} of 14 hours \u00b7 bookable in ${blocksOf(hs)} of 7 two-hour blocks` : 'Not available');
                     const wk = [0, 6].includes(new Date(d + 'T00:00:00Z').getUTCDay());
-                    return <td key={d} data-tip={tip} className={(v === 0 ? 'heat0' : v <= 4 ? 'heat1' : v <= 9 ? 'heat2' : 'heat3') + (wk && v === 0 ? ' wkend' : '')}>{v || '\u00b7'}</td>;
+                    const sale = saleOf.get(Number(d.slice(8)));
+                    return <td key={d} data-tip={sale ? tip + '\n' + sale.name : tip} className={(sale ? 'dday ' : '') + (v === 0 ? 'heat0' : v <= 4 ? 'heat1' : v <= 9 ? 'heat2' : 'heat3') + (wk && v === 0 ? ' wkend' : '')}>{v || '\u00b7'}</td>;
                   })}
                 </tr>
               );
@@ -452,7 +473,7 @@ async function AvailabilityTab({ m, hostId, sp }: { m: MonthRow; hostId: number 
       </div>
       <p className="small muted">
         Each number is how many hours (out of 14, 10AM&ndash;12MN) the host ticked that day: 14 = free all day, &middot; = not available.
-        <strong> Hover a number</strong> to see exactly which times and how many 2-hour stream blocks they can be booked in. <em>Hours (month)</em> is the month total. Click a name to view or edit the full grid.
+        <strong> Hover a number</strong> to see exactly which times and how many 2-hour stream blocks they can be booked in. <em>Hours</em> is the month total. Sale days (D-Days) are marked in colour at the top. Click a name to view or edit the full grid.
       </p>
       <h3>Coverage by 2-hour stream block <span className="small muted" style={{ fontWeight: 400 }}>(host-days with both hours ticked)</span></h3>
       <div className="stats">

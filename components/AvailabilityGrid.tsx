@@ -145,6 +145,7 @@ export default function AvailabilityGrid({ hostId, monthId, year, month, initial
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || 'Save failed');
       setSaved(new Set(selected));
+      window.dispatchEvent(new Event('activity-changed'));
       setLastSubmitted(body.submittedAt);
       setBefore(null);
       setParsed(null);

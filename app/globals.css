@@ -841,3 +841,33 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .bulk-more .bulk-field { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; }
 .bulk-more input { font-size: 12.5px; padding: 3px 6px; }
 .bulk-more input.hhmm { width: 64px; }
+
+/* Change history at the bottom of admin pages */
+.change-log { margin: 28px 0 8px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); }
+.change-log summary { cursor: pointer; }
+.change-log ul { list-style: none; margin: 10px 0 6px; padding: 0; }
+.change-log li { display: grid; grid-template-columns: 130px 110px 1fr; gap: 10px; padding: 5px 0; border-top: 1px solid var(--border); font-size: 12.5px; }
+.change-log .when { color: var(--text-muted); white-space: nowrap; }
+.change-log .who { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) { .change-log li { grid-template-columns: 1fr; gap: 2px; } }
+
+/* Availability updates notice */
+.avail-updates .au-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.avail-updates .au-head button { margin-left: auto; }
+.avail-updates ul { margin: 8px 0 0; padding-left: 18px; max-height: 260px; overflow: auto; }
+.avail-updates li { margin: 4px 0; font-size: 13px; }
+.avail-updates .au-add { color: var(--good); }
+.avail-updates .au-rem { color: var(--bad); }
+.avail-updates .au-clash { color: var(--bad); font-weight: 600; font-size: 12.5px; margin-top: 2px; }
+
+/* Availability overview: frozen header and Host / Status / Hours columns, D-Day marks */
+.avail-matrix { max-height: calc(100dvh - 190px); }
+.avail-matrix .fc1 { left: 0; min-width: 132px; max-width: 132px; overflow: hidden; text-overflow: ellipsis; }
+.avail-matrix .fc2 { left: 132px; min-width: 150px; max-width: 150px; white-space: normal !important; }
+.avail-matrix .fc3 { left: 282px; min-width: 62px; max-width: 62px; box-shadow: inset -2px 0 0 var(--border-strong) !important; }
+.avail-matrix thead th { background: var(--surface-alt); }
+.matrix th.daycol .dtag { display: block; margin: 2px auto 0; padding: 0 2px; border-radius: 3px; font-size: 8.5px; font-weight: 700; color: #fff; letter-spacing: 0; white-space: nowrap; }
+.matrix td.dday { box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--setup-bg) 45%, transparent); }
+.dday-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 0 0 8px; }
+.dday-key { display: inline-flex; align-items: center; gap: 5px; }
+.dday-key i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
