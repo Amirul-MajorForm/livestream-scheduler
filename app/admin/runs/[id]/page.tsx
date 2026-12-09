@@ -13,7 +13,7 @@ import MonthCalendar, { type CalStream } from '@/components/MonthCalendar';
 import FlagLegend, { FLAG_HELP, SHORT_TAG } from '@/components/FlagLegend';
 import { findIssues } from '@/lib/issues';
 import { getRules } from '@/lib/settings';
-import { brandStats, SESSION_HOURS } from '@/lib/brandStats';
+import { brandStats, brandHours, SESSION_HOURS } from '@/lib/brandStats';
 import { publishRun, unpublishMonth, deleteRun, renameRun, duplicateRun, updateStream, deleteStream, addStream, setStreamStatus, setManyStatus, addStreamComment, setStreamAdmins, setStreamRoom, bulkEditStreams } from '../../actions';
 import FilterForm from '@/components/FilterForm';
 import BulkStreamBar from '@/components/BulkStreamBar';
@@ -160,10 +160,14 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   const statStreams = streams.map(x => x.sale ? x : { ...x, sale: saleOnDay.get(Number(String(x.date).slice(8, 10))) || '' });
   const brands_ = brandStats(statSections, statStreams as any);
   const H = (sessions: number) => sessions * SESSION_HOURS;
-  const tot = brands_.reduce((a, b) => ({
-    bauC: a.bauC + b.bau.committed, bauF: a.bauF + b.bau.fulfilled, megaC: a.megaC + b.mega.committed, megaF: a.megaF + b.mega.fulfilled,
+  // Hours scheduled with a host (real lengths) against hours committed, per brand and period.
+  const bh = new Map(brands_.map(b => [b.brand, brandHours(b)]));
+  const tot = [...bh.values()].reduce((a, h) => ({
+    bauC: a.bauC + h.bau.committed, bauF: a.bauF + h.bau.counted, megaC: a.megaC + h.mega.committed, megaF: a.megaF + h.mega.counted,
   }), { bauC: 0, bauF: 0, megaC: 0, megaF: 0 });
   const totC = tot.bauC + tot.megaC, totF = tot.bauF + tot.megaF, totShort = totC - totF;
+  const totSessions = brands_.reduce((n, b) => n + b.committed, 0);
+  brands_.sort((a, b) => bh.get(b.brand)!.short - bh.get(a.brand)!.short || bh.get(b.brand)!.committed - bh.get(a.brand)!.committed || a.brand.localeCompare(b.brand));
   const pctOf = (f: number, c: number) => c ? Math.round((f / c) * 100) : 100;
   const saleName = new Map(sales.map(x => [String(x.name).toLowerCase(), String(x.name)]));
   const confirmedCount = streams.filter(x => x.status === 'confirmed').length;
@@ -219,18 +223,18 @@ export default async function RunPage({ params, searchParams }: { params: Promis
       <div className="kpis" data-tour="run-stats">
         <div className="kpi" data-tip={'Committed hours:\nAll sessions on the Commitments tab for this month, at 2 hours each.'}>
           <div className="lab">Committed</div>
-          <div className="v">{hrs(H(totC))} h</div>
-          <div className="s">BAU {hrs(H(tot.bauC))} &middot; Mega {hrs(H(tot.megaC))} &middot; {totC} sessions</div>
+          <div className="v">{hrs(totC)} h</div>
+          <div className="s">BAU {hrs(tot.bauC)} &middot; Mega {hrs(tot.megaC)} &middot; {totSessions} sessions</div>
         </div>
-        <div className="kpi" data-tip={'Fulfilled hours:\nCommitted sessions covered by a stream with a host in this version. Updates when you edit streams.'}>
+        <div className="kpi" data-tip={'Fulfilled hours:\nHours scheduled with a host (actual stream lengths), up to each brand\u2019s committed BAU and Mega hours. Updates when you edit streams.'}>
           <div className="lab">Fulfilled</div>
-          <div className="v ok">{hrs(H(totF))} h <small>{pctOf(totF, totC)}%</small></div>
-          <div className="s">BAU {hrs(H(tot.bauF))}/{hrs(H(tot.bauC))} &middot; Mega {hrs(H(tot.megaF))}/{hrs(H(tot.megaC))}</div>
+          <div className="v ok">{hrs(totF)} h <small>{pctOf(totF, totC)}%</small></div>
+          <div className="s">BAU {hrs(tot.bauF)}/{hrs(tot.bauC)} &middot; Mega {hrs(tot.megaF)}/{hrs(tot.megaC)}</div>
         </div>
         <Link className="kpi" href={`${base}?view=summary`} data-tip={'Not fulfilled:\nCommitted hours with no stream yet. Click for the scheduler\u2019s reason for each one.'}>
           <div className="lab">Not fulfilled</div>
-          <div className={'v' + (totShort ? ' bad' : '')}>{hrs(H(totShort))} h</div>
-          <div className="s">BAU {hrs(H(tot.bauC - tot.bauF))} &middot; Mega {hrs(H(tot.megaC - tot.megaF))} &middot; see why</div>
+          <div className={'v' + (totShort ? ' bad' : '')}>{hrs(totShort)} h</div>
+          <div className="s">BAU {hrs(tot.bauC - tot.bauF)} &middot; Mega {hrs(tot.megaC - tot.megaF)} &middot; see why</div>
         </Link>
         <Link className="kpi" href={qs({ ...NO_FILTERS, st: 'confirmed', view: listView })} data-tip={'Scheduled and confirmed:\nAll streams in this version (actual lengths), and how many you have confirmed. Click to list the confirmed ones.'}>
           <div className="lab">Scheduled</div>
@@ -253,19 +257,23 @@ export default async function RunPage({ params, searchParams }: { params: Promis
         <summary>
           <strong>By brand</strong>{' '}
           <span className="small muted">
-            {brands_.filter(b => b.committed > b.fulfilled).length} of {brands_.filter(b => b.committed).length} short &middot; hover for detail, click to filter
+            {brands_.filter(b => bh.get(b.brand)!.short > 0).length} of {brands_.filter(b => b.committed).length} short &middot; hover for detail, click to filter
           </span>
         </summary>
         <div className="brand-grid">
           {brands_.map(b => {
-            const short = b.committed - b.fulfilled;
-            const tip = b.brand + ':\n' + b.lines.map(l =>
-              `${l.period === 'mega' ? 'Mega' : 'BAU'} ${l.platform}${l.period === 'mega' ? ' (' + l.sale.split(',').map(x => saleName.get(x.trim()) || x.trim()).join(', ') + ')' : ''}: ${H(l.fulfilled)}/${H(l.committed)} h`).join('\n') +
-              (b.extraStreams ? `\nPlus ${b.extraStreams} stream${b.extraStreams === 1 ? '' : 's'} (${hrs(b.extraHours)} h) beyond the commitments.` : '');
+            const h = bh.get(b.brand)!;
+            const short = h.short;
+            const tip = b.brand + ':\n' +
+              (['bau', 'mega'] as const).filter(k => h[k].committed || h[k].scheduled).map(k =>
+                `${k === 'mega' ? 'Mega' : 'BAU'}: ${hrs(h[k].scheduled)} h scheduled of ${hrs(h[k].committed)} h committed`).join('\n') +
+              (b.lines.length ? '\n\nBy sale and platform (2 h per stream):\n' + b.lines.map(l =>
+                `${l.period === 'mega' ? 'Mega' : 'BAU'} ${l.platform}${l.period === 'mega' ? ' (' + l.sale.split(',').map(x => saleName.get(x.trim()) || x.trim()).join(', ') + ')' : ''}: ${H(l.fulfilled)}/${H(l.committed)} h`).join('\n') : '') +
+              (b.extraStreams && b.committed ? `\n${b.extraStreams} stream${b.extraStreams === 1 ? '' : 's'} (${hrs(b.extraHours)} h) don\u2019t match a line above (other platform, or Mega on a day that isn\u2019t a sale day).` : '');
             const active = sp.brand?.toLowerCase() === b.brand.toLowerCase();
-            const part = (k: 'bau' | 'mega') => b[k].committed > 0 && (
-              <span key={k}>{k === 'bau' ? 'BAU' : 'Mega'} {hrs(H(b[k].fulfilled))}/{hrs(H(b[k].committed))}
-                {b[k].committed > b[k].fulfilled && <em> &minus;{hrs(H(b[k].committed - b[k].fulfilled))}</em>}</span>
+            const part = (k: 'bau' | 'mega') => (h[k].committed > 0 || h[k].scheduled > 0) && (
+              <span key={k}>{k === 'bau' ? 'BAU' : 'Mega'} {hrs(h[k].scheduled)}/{hrs(h[k].committed)}
+                {h[k].short > 0 && <em> &minus;{hrs(h[k].short)}</em>}</span>
             );
             return (
               <Link key={b.brand} href={active ? qs({ brand: undefined }) : qs({ brand: b.brand, view: listView })}
@@ -273,13 +281,12 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                 <div className="bt-head">
                   <strong>{b.brand}</strong>
                   {b.committed > 0
-                    ? <span className={short ? 'bt-short' : 'bt-done'}>{hrs(H(b.fulfilled))}/{hrs(H(b.committed))} h</span>
+                    ? <span className={short ? 'bt-short' : 'bt-done'}>{hrs(h.scheduled)}/{hrs(h.committed)} h</span>
                     : <span className="muted">extra only</span>}
                 </div>
-                {b.committed > 0 && <div className="bar"><span style={{ width: pctOf(b.fulfilled, b.committed) + '%' }} /></div>}
+                {b.committed > 0 && <div className="bar"><span style={{ width: Math.min(100, pctOf(h.scheduled, h.committed)) + '%' }} /></div>}
                 <div className="bt-line">
-                  {b.committed > 0 ? <>{part('bau')}{part('mega')}</> : <span>{b.extraStreams} streams &middot; {hrs(b.extraHours)} h</span>}
-                  {b.committed > 0 && b.extraStreams > 0 && <span className="muted">+{b.extraStreams} extra</span>}
+                  {b.committed > 0 ? <>{part('bau')}{part('mega')}</> : <span>{b.extraStreams} streams &middot; {hrs(h.scheduled)} h</span>}
                 </div>
               </Link>
             );
