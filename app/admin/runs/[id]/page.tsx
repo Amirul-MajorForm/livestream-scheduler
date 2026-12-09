@@ -17,6 +17,7 @@ import { brandStats, brandHours, SESSION_HOURS } from '@/lib/brandStats';
 import { publishRun, unpublishMonth, deleteRun, renameRun, duplicateRun, updateStream, deleteStream, addStream, setStreamStatus, setManyStatus, addStreamComment, setStreamAdmins, setStreamRoom, bulkEditStreams } from '../../actions';
 import FilterForm from '@/components/FilterForm';
 import BulkStreamBar from '@/components/BulkStreamBar';
+import InvitesBar from '@/components/InvitesBar';
 import { SelectAllBox } from '@/components/BulkSelect';
 import RoomSelect from '@/components/RoomSelect';
 import { ROOM_EDIT_FROM } from '@/lib/rooms';
@@ -214,7 +215,8 @@ export default async function RunPage({ params, searchParams }: { params: Promis
       <Flash sp={sp} toast />
       <ScrollKeeper id={'run-' + run.id} inner=".run-scroll" />
       {published
-        ? <div className="notice info slim">This version is live: hosts see it, including any streams you confirm here. Use Duplicate to work on a draft copy.{imported ? ' Imported from the sheet, so the availability and room checks are switched off.' : ''}</div>
+        ? <><div className="notice info slim">This version is live: hosts see it, including any streams you confirm here. Use Duplicate to work on a draft copy.{imported ? ' Imported from the sheet, so the availability and room checks are switched off.' : ''}</div>
+            <InvitesBar monthId={m.id} returnTo={`/admin/runs/${run.id}`} /></>
         : <div className="notice warn slim">
             <strong>Draft: hosts can&rsquo;t see this version.</strong> Confirming streams here won&rsquo;t show on host pages until you click <em>Publish to hosts</em>.
             {m.published_run_id && <> The version hosts see now is <Link href={`/admin/runs/${m.published_run_id}`}>this one</Link>.</>}

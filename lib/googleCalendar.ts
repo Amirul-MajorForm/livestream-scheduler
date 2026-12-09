@@ -1,0 +1,63 @@
+import 'server-only';
+import { SignJWT, importPKCS8 } from 'jose';
+
+/**
+ * Google Calendar through a service account with domain-wide delegation, acting as the sending
+ * account (GCAL_SENDER, e.g. live@majorform.co). Events go on that account's calendar and Google
+ * emails the guests (hosts) the invite, updates and cancellations.
+ *
+ * Env: GOOGLE_SERVICE_ACCOUNT_JSON (the key file's JSON, or the same base64-encoded),
+ *      GCAL_SENDER (default live@majorform.co), GCAL_CALENDAR_ID (default "primary").
+ */
+const SCOPE = 'https://www.googleapis.com/auth/calendar.events';
+const API = process.env.GCAL_API_BASE || 'https://www.googleapis.com/calendar/v3';
+
+export const gcalSender = () => process.env.GCAL_SENDER || 'live@majorform.co';
+const calendarId = () => process.env.GCAL_CALENDAR_ID || 'primary';
+
+function key(): { client_email: string; private_key: string; token_uri?: string } | null {
+  const raw = (process.env.GOOGLE_SERVICE_ACCOUNT_JSON || '').trim();
+  if (!raw) return null;
+  try { return JSON.parse(raw.startsWith('{') ? raw : Buffer.from(raw, 'base64').toString('utf8')); } catch { return null; }
+}
+export const gcalConfigured = () => !!key();
+
+let cached: { token: string; exp: number } | null = null;
+async function token() {
+  if (cached && cached.exp > Date.now() + 60_000) return cached.token;
+  const k = key();
+  if (!k) throw new Error('Google Calendar is not set up (GOOGLE_SERVICE_ACCOUNT_JSON is missing or not valid JSON).');
+  const aud = k.token_uri || 'https://oauth2.googleapis.com/token';
+  const assertion = await new SignJWT({ scope: SCOPE })
+    .setProtectedHeader({ alg: 'RS256', typ: 'JWT' })
+    .setIssuer(k.client_email).setSubject(gcalSender()).setAudience(aud)
+    .setIssuedAt().setExpirationTime('1h')
+    .sign(await importPKCS8(k.private_key, 'RS256'));
+  const res = await fetch(aud, {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Google sign-in failed: ${body.error_description || body.error || res.status}. Check the domain-wide delegation for ${gcalSender()}.`);
+  cached = { token: body.access_token, exp: Date.now() + (body.expires_in || 3600) * 1000 };
+  return cached.token;
+}
+
+async function call(method: string, path: string, body?: unknown) {
+  const res = await fetch(`${API}/calendars/${encodeURIComponent(calendarId())}${path}`, {
+    method, headers: { authorization: 'Bearer ' + (await token()), 'content-type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 204) return null;
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error(out?.error?.message || `Google Calendar error ${res.status}`) as Error & { status: number }; e.status = res.status; throw e; }
+  return out;
+}
+
+// sendUpdates=all: Google emails the guests for each create, change and cancellation.
+export const gcal = {
+  check: () => call('GET', ''),
+  insert: (event: unknown) => call('POST', '/events?sendUpdates=all', event) as Promise<{ id: string }>,
+  patch: (id: string, event: unknown) => call('PATCH', `/events/${encodeURIComponent(id)}?sendUpdates=all`, event),
+  remove: (id: string) => call('DELETE', `/events/${encodeURIComponent(id)}?sendUpdates=all`),
+};

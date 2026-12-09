@@ -44,6 +44,9 @@ export async function rekey(monthId: number, from: string, to: string) {
   // The admin moves too, unless the stream it lands on already has one.
   await query(`UPDATE stream_admins SET stream_key = $3 WHERE month_id = $1 AND stream_key = $2
     AND NOT EXISTS (SELECT 1 FROM stream_admins WHERE month_id = $1 AND stream_key = $3)`, [monthId, from, to]);
+  // A sent calendar invite follows the stream, so moving it updates the host's invite instead of cancel + new.
+  await query(`UPDATE calendar_invites SET stream_key = $3 WHERE month_id = $1 AND stream_key = $2
+    AND NOT EXISTS (SELECT 1 FROM calendar_invites WHERE month_id = $1 AND stream_key = $3)`, [monthId, from, to]);
 }
 
 /** Sets (or clears, with '') who looks after a stream. Returns the previous name. */

@@ -966,3 +966,25 @@ export async function decideAvailabilityRequest(f: FormData) {
   await logActivity(`/admin/months/${r!.month_id}`, `${ok ? 'Approved' : 'Declined'} ${r!.host}\u2019s request to change availability` + (ok ? ` (open for ${UNLOCK_DAYS} days)` : ''), user.email);
   back(to, ok ? `${r!.host} can change their availability for the next ${UNLOCK_DAYS} days` : `Declined ${r!.host}\u2019s request`);
 }
+
+/** Sends hosts Google Calendar invites (new, updated and cancelled) for a month's published schedule. */
+export async function sendCalendarInvites(f: FormData) {
+  await requireAdmin();
+  const monthId = n(f, 'monthId');
+  const to = s(f, 'returnTo').startsWith('/admin') ? s(f, 'returnTo') : `/admin/months/${monthId}`;
+  const { sendInvites } = await import('@/lib/hostInvites');
+  let r: Awaited<ReturnType<typeof sendInvites>>;
+  try { r = await sendInvites(Number(monthId)); } catch (e) { back(to, (e as Error).message, 'bad'); }
+  const msg = [r!.created && `${r!.created} invite${r!.created === 1 ? '' : 's'} sent`, r!.updated && `${r!.updated} updated`, r!.cancelled && `${r!.cancelled} cancelled`]
+    .filter(Boolean).join(', ') || 'Nothing to send';
+  if (r!.errors.length) back(to, `${msg}. ${r!.errors.length} failed (press Send again to retry): ${r!.errors[0]}`, 'bad');
+  back(to, `Calendar invites: ${msg}`);
+}
+
+/** Settings: checks the Google Calendar connection works. */
+export async function testCalendarConnection() {
+  await requireAdmin();
+  const { gcal, gcalSender } = await import('@/lib/googleCalendar');
+  try { const c = await gcal.check(); back('/admin/settings#invites', `Connected to ${c?.summary || gcalSender()}'s calendar`); }
+  catch (e) { if ((e as { digest?: string }).digest?.startsWith('NEXT_REDIRECT')) throw e; back('/admin/settings#invites', (e as Error).message, 'bad'); }
+}

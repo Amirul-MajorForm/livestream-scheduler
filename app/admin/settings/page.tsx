@@ -1,8 +1,9 @@
+import { gcalConfigured, gcalSender } from '@/lib/googleCalendar';
 import { query } from '@/lib/db';
 import { requireAdmin } from '@/lib/auth';
 import Flash from '@/components/Flash';
 import ConfirmButton from '@/components/ConfirmButton';
-import { addBrand, renameBrand, deleteBrand, addRoom, updateRoom, renameRoom, deleteRoom, addAdmin, deleteAdmin, renameAdmin, saveStatusEditors, resetCalendarLink } from '../actions';
+import { addBrand, renameBrand, deleteBrand, addRoom, updateRoom, renameRoom, deleteRoom, addAdmin, deleteAdmin, renameAdmin, testCalendarConnection, saveStatusEditors, resetCalendarLink } from '../actions';
 import { headers } from 'next/headers';
 import { calendarToken, CALENDAR_DAYS_BACK } from '@/lib/teamCalendar';
 import CopyField from '@/components/CopyField';
@@ -42,6 +43,17 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <form action={resetCalendarLink}>
           <ConfirmButton className="link danger" message="Make a new calendar link? The current link stops working and everyone will need to subscribe again.">Make a new link</ConfirmButton>
         </form>
+      </div>
+      <div className="card" id="invites" style={{ marginTop: 16 }}>
+        <h2 style={{ marginTop: 0 }}>Host calendar invites</h2>
+        <p className="small muted" style={{ marginTop: 0 }}>
+          Each host gets a Google Calendar invite from <strong>{gcalSender()}</strong> for every confirmed stream in the published schedule,
+          plus an update when it changes and a cancellation if it&rsquo;s dropped. You send them with <em>Send invites</em> on the published version.
+          Hosts need a calendar email on their host page.
+        </p>
+        {gcalConfigured()
+          ? <form action={testCalendarConnection} className="inline"><span className="badge ok">Set up</span><button type="submit">Test connection</button></form>
+          : <p className="small" style={{ margin: 0 }}><span className="badge warn">Not set up</span> Your Google Workspace admin needs to create the connection (see the setup steps), then add the key to the app on Railway.</p>}
       </div>
       <div className="grid2" style={{ marginTop: 16 }}>
         <div className="card">

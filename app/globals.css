@@ -897,3 +897,6 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .chg-tag.new { background: var(--good); }
 .chg-tag.changed { background: var(--warn); }
 .chg-what { color: var(--warn); font-weight: 600; }
+
+.invites-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 14px;
+  border: 1px solid var(--border); border-radius: var(--r-tile); background: var(--surface); }

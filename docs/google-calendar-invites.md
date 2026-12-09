@@ -1,0 +1,53 @@
+# Host calendar invites: Google setup
+
+The app sends each host a Google Calendar invite for every confirmed stream in the published
+schedule, from **live@majorform.co**. Google emails the invite, any update (time, room…) and any
+cancellation. To do this the app uses a Google *service account* that is allowed to manage
+live@majorform.co's calendar events.
+
+This needs a **Google Workspace super admin** for majorform.co (about 15–30 minutes).
+
+## 1. Google Cloud: project, API and service account
+
+1. Go to <https://console.cloud.google.com/> signed in with a majorform.co admin account.
+2. Create a project (top bar → project picker → **New project**), e.g. `Livestream scheduler`.
+3. **APIs & Services → Library** → search **Google Calendar API** → **Enable**.
+4. **IAM & Admin → Service accounts → Create service account**.
+   - Name: `livestream-invites`. It needs no roles: click **Done**.
+5. Open the new service account:
+   - On **Details**, copy the **Unique ID** (a long number). You need it in step 2.
+   - **Keys → Add key → Create new key → JSON**. A `.json` file downloads. Keep it private:
+     anyone with it can manage live@majorform.co's calendar events.
+   - If Google says key creation is disabled, an org policy
+     (`iam.disableServiceAccountKeyCreation`) blocks it. A super admin can allow it for this project
+     under **IAM & Admin → Organization policies**.
+
+## 2. Google Workspace admin: allow it to act for live@majorform.co
+
+1. Go to <https://admin.google.com/> → **Security → Access and data control → API controls**.
+2. **Manage domain wide delegation → Add new**.
+   - Client ID: the **Unique ID** from step 1.5.
+   - OAuth scopes: `https://www.googleapis.com/auth/calendar.events`
+   - **Authorise**. It can take a few minutes (occasionally longer) to start working.
+3. Check **live@majorform.co is a real Workspace user** with Google Calendar (not a group or alias).
+
+## 3. Railway: give the app the key
+
+1. Railway → the livestream app service → **Variables → New variable**:
+   - `GOOGLE_SERVICE_ACCOUNT_JSON` = the whole contents of the downloaded `.json` file.
+   - Optional: `GCAL_SENDER` if invites should come from an account other than live@majorform.co.
+2. Let it redeploy, then delete the downloaded `.json` file from your computer.
+
+## 4. Check and send
+
+1. In the app: **Brands, rooms & team → Host calendar invites → Test connection**. It should say
+   it's connected to live@majorform.co's calendar.
+2. Open the month's **published** schedule version. The **Host calendar invites** bar shows how many
+   invites, updates and cancellations are waiting. Press **Send invites**.
+3. After confirming or changing streams later, press **Send invites** again: only what changed is sent.
+
+Notes
+- Only confirmed streams from today onwards get invites; past streams are left alone.
+- Hosts without a calendar email on their host page are listed in the bar and skipped.
+- Co-hosted streams invite every host on the stream.
+- Deleting an event by hand in live@'s calendar is fine: the next Send re-creates it if needed.

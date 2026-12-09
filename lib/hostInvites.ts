@@ -1,0 +1,108 @@
+import 'server-only';
+import { createHash } from 'crypto';
+import { query, one } from './db';
+import { streamKey } from './streamLog';
+import { formatTime } from './format';
+import { splitHosts } from './earnings';
+import { planInvites, localDateTime, type Wanted } from './inviteplan';
+import { gcal, gcalConfigured } from './googleCalendar';
+import { todaySG } from './availabilityAccess';
+
+const TZ = 'Asia/Singapore';
+
+/**
+ * What each host should have in their calendar for a month: every confirmed stream in the published
+ * schedule from today on, with all its hosts (co-hosts too) who have a calendar email.
+ */
+async function wanted(monthId: number) {
+  const m = await one('SELECT published_run_id FROM months WHERE id = $1', [monthId]);
+  if (!m?.published_run_id) return { list: [] as Wanted[], noEmail: [] as string[] };
+  const today = todaySG();
+  const [streams, hosts, admins] = await Promise.all([
+    query(`SELECT * FROM scheduled_streams WHERE run_id = $1 AND status = 'confirmed' AND date >= $2 ORDER BY date, start_min`, [m.published_run_id, today]),
+    query('SELECT id, name, email FROM hosts'),
+    query('SELECT stream_key, admin FROM stream_admins WHERE month_id = $1', [monthId]),
+  ]);
+  const byId = new Map(hosts.map(h => [h.id, h]));
+  const byName = new Map(hosts.map(h => [String(h.name).toLowerCase(), h]));
+  const adminOf = new Map(admins.map(a => [a.stream_key, a.admin as string]));
+  const noEmail = new Set<string>();
+  const list: Wanted[] = [];
+  for (const s of streams) {
+    const people = new Map<number, any>();
+    if (s.host_id && byId.get(s.host_id)) people.set(s.host_id, byId.get(s.host_id));
+    splitHosts(s.host_name).forEach(n => { const h = byName.get(n.toLowerCase()); if (h) people.set(h.id, h); });
+    const attendees = [...people.values()].filter(h => h.email).map(h => String(h.email).toLowerCase()).sort();
+    [...people.values()].filter(h => !h.email).forEach(h => noEmail.add(h.name));
+    if (!attendees.length) continue;
+    const key = streamKey(s);
+    const mega = s.period === 'MEGA';
+    const admin = adminOf.get(key) || '';
+    const body = {
+      summary: `${mega ? 'MEGA ' : ''}${s.brand} livestream · ${s.platform}`,
+      location: s.room || '',
+      description: [
+        `Host: ${s.host_name}`,
+        `Brand: ${s.brand}`,
+        `Platform: ${s.platform}`,
+        `Time: ${formatTime(s.start_min)}–${formatTime(s.end_min % 1440)}`,
+        `Period: ${mega ? 'Mega' + (s.sale ? ' (' + s.sale + ')' : '') : 'BAU'}`,
+        `Room: ${s.room || 'TBC'}`,
+        admin ? `MajorForm contact: ${admin}` : '',
+      ].filter(Boolean).join('\n') + '\n\nSent by the MajorForm livestream scheduler. If this time no longer works, tell the ops team.',
+      start: { dateTime: localDateTime(String(s.date).slice(0, 10), s.start_min), timeZone: TZ },
+      end: { dateTime: localDateTime(String(s.date).slice(0, 10), s.end_min), timeZone: TZ },
+      attendees: attendees.map(email => ({ email })),
+      guestsCanModify: false, guestsCanInviteOthers: false,
+      reminders: { useDefault: true },
+    };
+    list.push({ key, date: String(s.date).slice(0, 10), attendees, body, sig: createHash('sha1').update(JSON.stringify(body)).digest('hex') });
+  }
+  return { list, noEmail: [...noEmail].sort() };
+}
+
+export async function previewInvites(monthId: number) {
+  const [{ list, noEmail }, sent] = await Promise.all([
+    wanted(monthId),
+    query('SELECT stream_key AS key, date, sig, event_id FROM calendar_invites WHERE month_id = $1', [monthId]),
+  ]);
+  const plan = planInvites(list, sent.map(r => ({ ...r, date: String(r.date).slice(0, 10) })) as any, todaySG());
+  return { configured: gcalConfigured(), plan, noEmail, total: list.length };
+}
+
+/** Sends what changed to Google; each step is saved as it goes, so a failure part-way can simply be re-run. */
+export async function sendInvites(monthId: number) {
+  const { plan } = await previewInvites(monthId);
+  const done = { created: 0, updated: 0, cancelled: 0 }, errors: string[] = [];
+  for (const w of plan.create) {
+    try {
+      const ev = await gcal.insert(w.body);
+      await query(`INSERT INTO calendar_invites (month_id, stream_key, date, event_id, attendees, sig) VALUES ($1,$2,$3,$4,$5,$6)
+        ON CONFLICT (month_id, stream_key) DO UPDATE SET event_id = EXCLUDED.event_id, date = EXCLUDED.date, attendees = EXCLUDED.attendees, sig = EXCLUDED.sig, updated_at = now()`,
+        [monthId, w.key, w.date, ev.id, w.attendees, w.sig]);
+      done.created++;
+    } catch (e) { errors.push(`${w.key}: ${(e as Error).message}`); }
+  }
+  for (const w of plan.update) {
+    try {
+      try { await gcal.patch(w.event_id, w.body); }
+      catch (e) {
+        // Deleted by hand in Google: send it again as a new invite.
+        if ((e as { status?: number }).status !== 404 && (e as { status?: number }).status !== 410) throw e;
+        const ev = await gcal.insert(w.body); w.event_id = ev.id;
+      }
+      await query('UPDATE calendar_invites SET event_id = $3, date = $4, attendees = $5, sig = $6, updated_at = now() WHERE month_id = $1 AND stream_key = $2',
+        [monthId, w.key, w.event_id, w.date, w.attendees, w.sig]);
+      done.updated++;
+    } catch (e) { errors.push(`${w.key}: ${(e as Error).message}`); }
+  }
+  for (const c of plan.cancel) {
+    try {
+      try { await gcal.remove(c.event_id); }
+      catch (e) { if (![404, 410].includes((e as { status?: number }).status || 0)) throw e; }
+      await query('DELETE FROM calendar_invites WHERE month_id = $1 AND stream_key = $2', [monthId, c.key]);
+      done.cancelled++;
+    } catch (e) { errors.push(`${c.key}: ${(e as Error).message}`); }
+  }
+  return { ...done, errors };
+}
