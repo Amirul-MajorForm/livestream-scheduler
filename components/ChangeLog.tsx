@@ -32,7 +32,7 @@ export default function ChangeLog() {
           {shown.map((r, i) => (
             <li key={i}>
               <span className="when" suppressHydrationWarning>{new Date(r.at).toLocaleString('en-SG', { timeZone: 'Asia/Singapore', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>
-              <span className="who">{r.author.split('@')[0] || 'system'}</span>
+              <span className="who" title={r.author}>{(r.author.includes('@') && !r.author.includes(' ') ? r.author.split('@')[0] : r.author) || 'system'}</span>
               <span className="what">{r.detail}</span>
             </li>
           ))}

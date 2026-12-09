@@ -674,6 +674,14 @@ export async function addAdmin(f: FormData) {
   back('/admin/settings', 'Ops team member added');
 }
 
+/** Renames an ops team member (shown in change history and comments instead of their email). */
+export async function renameAdmin(f: FormData) {
+  await requireAdmin();
+  const name = s(f, 'name').replace(/\s+/g, ' ').slice(0, 60);
+  await query("UPDATE users SET name = $2 WHERE id = $1 AND role = 'admin'", [n(f, 'id'), name]);
+  back('/admin/settings', name ? `Name saved: ${name}` : 'Name cleared');
+}
+
 export async function deleteAdmin(f: FormData) {
   const me = await requireAdmin();
   if (n(f, 'id') === me.id) back('/admin/settings', 'You cannot remove yourself', 'bad');
@@ -932,4 +940,29 @@ export async function markAvailabilitySeen(f: FormData) {
   const path = to.startsWith('/admin') ? to : '/admin';
   revalidatePath(path.split('?')[0]);
   redirect(path);
+}
+
+/** Last day hosts can change their own availability for a month (blank = no cutoff). Admins only. */
+export async function setAvailabilityCutoff(f: FormData) {
+  await requireAdmin();
+  const id = n(f, 'monthId');
+  const date = s(f, 'cutoff');
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) back(`/admin/months/${id}?tab=availability`, 'Pick a date', 'bad');
+  await query('UPDATE months SET availability_cutoff = $2 WHERE id = $1', [id, date || null]);
+  back(`/admin/months/${id}?tab=availability`, date ? `Hosts can change their availability until ${date}` : 'Cutoff removed');
+}
+
+/** Approve (host may edit for a few days) or decline a host's request to change their availability. */
+export async function decideAvailabilityRequest(f: FormData) {
+  const user = await requireAdmin();
+  const id = n(f, 'id'), ok = s(f, 'decision') === 'approve';
+  const { UNLOCK_DAYS } = await import('@/lib/availabilityAccess');
+  const r = await one(`UPDATE availability_requests SET status = $2, decided_by = $3, decided_at = now(),
+      until = CASE WHEN $2 = 'approved' THEN now() + make_interval(days => $4) END
+    WHERE id = $1 AND status = 'pending' RETURNING month_id, (SELECT name FROM hosts WHERE id = host_id) AS host`,
+    [id, ok ? 'approved' : 'declined', user.email, UNLOCK_DAYS]);
+  const to = s(f, 'returnTo').startsWith('/admin') ? s(f, 'returnTo') : '/admin';
+  if (!r) back(to, 'That request was already handled', 'bad');
+  await logActivity(`/admin/months/${r!.month_id}`, `${ok ? 'Approved' : 'Declined'} ${r!.host}\u2019s request to change availability` + (ok ? ` (open for ${UNLOCK_DAYS} days)` : ''), user.email);
+  back(to, ok ? `${r!.host} can change their availability for the next ${UNLOCK_DAYS} days` : `Declined ${r!.host}\u2019s request`);
 }

@@ -22,6 +22,7 @@ export interface MonthRow {
   mega_weekday_pct: number;
   mega_weekend_pct: number;
   availability_open: boolean;
+  availability_cutoff?: string | null;
   published_run_id: number | null;
 }
 

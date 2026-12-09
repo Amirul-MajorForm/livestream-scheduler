@@ -345,7 +345,7 @@ details.card > summary { font-weight: 600; }
 }
 .avail.hourly th.date { background: var(--surface-alt); vertical-align: bottom; }
 .avail.hourly tr.weekend td.date { color: var(--accent); }
-.avail.hourly tr.mega td.date { background: var(--setup-bg); }
+.avail.hourly tr.mega td.date { background: linear-gradient(var(--setup-bg), var(--setup-bg)), var(--surface); }
 .avail.hourly td.date .sale { display: inline-block; margin-left: 6px; font-size: 9.5px; font-weight: 600; color: var(--setup); max-width: 92px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 .avail.hourly td.copy-col, .avail.hourly th.copy-col { text-align: left; padding-left: 8px; white-space: nowrap; border-left: 0; }
 .sticky-bar {
@@ -766,7 +766,7 @@ td .down { color: var(--bad); font-weight: 600; }
 .freeze4 tr:not(.comment-row) > :nth-child(4) { box-shadow: inset -1px 0 0 var(--border-strong); }
 .freeze4 thead tr:not(.comment-row) > th:nth-child(-n+4) { z-index: 6; background: var(--surface-alt); }
 .freeze4 { --l2: 114px; --l3: 208px; --l4: 320px; }
-.freeze4 tbody tr.row-confirmed:not(.comment-row) > td:nth-child(-n+4) { background: color-mix(in srgb, var(--good-bg) 45%, var(--surface)); }
+.freeze4 tbody tr.row-confirmed:not(.comment-row) > td:nth-child(-n+4) { background: linear-gradient(color-mix(in srgb, var(--good-bg) 45%, transparent), color-mix(in srgb, var(--good-bg) 45%, transparent)), var(--surface); }
 .freeze4 tbody tr:not(.comment-row):hover > td:nth-child(-n+4) { background: var(--surface-hover); }
 .freeze4 tbody tr.row-editing > td:nth-child(-n+4) { background: var(--accent-light); }
 .freeze4 tr.row-editing > td:nth-child(-n+4) input, .freeze4 tr.row-editing > td:nth-child(-n+4) select { max-width: 100%; }
@@ -871,3 +871,17 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .dday-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 0 0 8px; }
 .dday-key { display: inline-flex; align-items: center; gap: 5px; }
 .dday-key i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+.avail-request { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.avail-request input[name=reason] { flex: 1 1 240px; min-width: 0; }
+.avail-cutoff { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; margin-top: 10px; }
+.avail-updates li.au-req { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
+.avail-updates li.au-req form { gap: 6px; }
+.admin-name { gap: 6px; } .admin-name input { width: 160px; padding: 4px 8px; }
+/* Phones: four frozen columns fill the screen, so only Date stays put while swiping sideways. */
+@media (max-width: 768px) {
+  .freeze4 tbody tr:not(.comment-row) > td:nth-child(n+2):nth-child(-n+4) { position: static; }
+  .freeze4 thead tr:not(.comment-row) > th:nth-child(n+2):nth-child(-n+4) { left: auto; z-index: 3; }
+  .freeze4 tr:not(.comment-row) > :nth-child(4) { box-shadow: none; }
+  .freeze4 tr:not(.comment-row) > :nth-child(1) { box-shadow: inset -1px 0 0 var(--border-strong); }
+}

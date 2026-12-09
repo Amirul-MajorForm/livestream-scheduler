@@ -23,7 +23,7 @@ import { money, splitHosts } from '@/lib/earnings';
 import {
   updateMonthRules, addSaleDay, deleteSaleDay, addCommitment, updateCommitmentQty, deleteCommitment,
   saveSales, removeSale,
-  addPreplanned, deletePreplanned, deletePreplannedMany, updatePreplannedHost, setAvailabilityOpen, runSchedule, deleteMonth, unpublishMonth, deleteRun, deleteRuns,
+  addPreplanned, deletePreplanned, deletePreplannedMany, updatePreplannedHost, setAvailabilityOpen, setAvailabilityCutoff, runSchedule, deleteMonth, unpublishMonth, deleteRun, deleteRuns,
 } from '../../actions';
 
 const TABS = [
@@ -395,6 +395,14 @@ async function AvailabilityTab({ m, hostId, sp }: { m: MonthRow; hostId: number 
               : <><strong>Locked:</strong> hosts can see their availability but can&rsquo;t change it. Ops can still edit anyone&rsquo;s here. Re-open if a host needs to make changes.</>}
           </div>
         </div>
+        <form action={setAvailabilityCutoff} className="avail-cutoff">
+          <input type="hidden" name="monthId" value={m.id} />
+          <label className="field">Hosts can change it until
+            <input type="date" name="cutoff" defaultValue={m.availability_cutoff ? String(m.availability_cutoff).slice(0, 10) : ''} />
+          </label>
+          <button type="submit">Save cutoff</button>
+          <span className="small muted" style={{ maxWidth: 260 }}>After this day (Singapore time) hosts can only ask for changes; you approve or decline each request.</span>
+        </form>
         <form action={setAvailabilityOpen} data-tour="avail-lock">
           <input type="hidden" name="monthId" value={m.id} />
           <input type="hidden" name="open" value={m.availability_open ? 'false' : 'true'} />

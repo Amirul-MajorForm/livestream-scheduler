@@ -2,7 +2,7 @@ import { query } from '@/lib/db';
 import { requireAdmin } from '@/lib/auth';
 import Flash from '@/components/Flash';
 import ConfirmButton from '@/components/ConfirmButton';
-import { addBrand, renameBrand, deleteBrand, addRoom, updateRoom, renameRoom, deleteRoom, addAdmin, deleteAdmin, saveStatusEditors, resetCalendarLink } from '../actions';
+import { addBrand, renameBrand, deleteBrand, addRoom, updateRoom, renameRoom, deleteRoom, addAdmin, deleteAdmin, renameAdmin, saveStatusEditors, resetCalendarLink } from '../actions';
 import { headers } from 'next/headers';
 import { calendarToken, CALENDAR_DAYS_BACK } from '@/lib/teamCalendar';
 import CopyField from '@/components/CopyField';
@@ -125,7 +125,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <tbody>
               {admins.map(a => (
                 <tr key={a.id}>
-                  <td>{a.name || a.email}<div className="small muted">{a.email}</div></td>
+                  <td>
+                    <form action={renameAdmin} className="inline admin-name">
+                      <input type="hidden" name="id" value={a.id} />
+                      <input name="name" defaultValue={a.name || ''} placeholder="Name" aria-label={`Name for ${a.email}`} maxLength={60} />
+                      <button type="submit" className="link small">Save</button>
+                    </form>
+                    <div className="small muted">{a.email}</div>
+                  </td>
                   <td>
                     {a.id !== me.id && (
                       <form action={deleteAdmin}>

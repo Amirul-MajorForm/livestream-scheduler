@@ -6,6 +6,10 @@ import { monthLabel, monthRange, ensureMonth, todayYearMonth, type MonthRow } fr
 import AppShell from '@/components/AppShell';
 import TypedGreeting from '@/components/TypedGreeting';
 import AvailabilityGrid from '@/components/AvailabilityGrid';
+import { hostAccess, closedForHosts } from '@/lib/availabilityAccess';
+import { requestAvailabilityChange } from './actions';
+import Flash from '@/components/Flash';
+import { fmtDate, fmtDateTime } from '@/lib/format';
 import StreamList, { type StreamRow } from '@/components/StreamList';
 import MonthCalendar from '@/components/MonthCalendar';
 import PlatformTag from '@/components/PlatformTag';
@@ -19,7 +23,7 @@ import { HOST_LINKS } from '@/lib/hostNav';
 
 export const dynamic = 'force-dynamic';
 
-export default async function HostHome({ searchParams }: { searchParams: Promise<{ m?: string; tab?: string; view?: string }> }) {
+export default async function HostHome({ searchParams }: { searchParams: Promise<{ m?: string; tab?: string; view?: string; ok?: string; bad?: string }> }) {
   const user = await requireHost();
   const sp = await searchParams;
   const host = await one('SELECT * FROM hosts WHERE id = $1', [user.hostId]);
@@ -120,24 +124,53 @@ export default async function HostHome({ searchParams }: { searchParams: Promise
     ) : (
       <div className="card" data-tour="host-schedule">
         <p style={{ marginTop: 0 }}>The schedule for {monthLabel(current.year, current.month)} hasn&rsquo;t been released yet. Check back later.</p>
-        {current.availability_open && <p style={{ marginBottom: 0 }}><Link href={link({ tab: 'availability' })}>Add or update your availability for {monthLabel(current.year, current.month)}</Link> so you can be scheduled.</p>}
+        {!closedForHosts(current) && <p style={{ marginBottom: 0 }}><Link href={link({ tab: 'availability' })}>Add or update your availability for {monthLabel(current.year, current.month)}</Link> so you can be scheduled.</p>}
       </div>
     );
   } else {
+    const access = await hostAccess(current, user.hostId);
     const [hourRows, saleDays, sub] = await Promise.all([
       query('SELECT date, hour FROM availability WHERE host_id = $1 AND date BETWEEN $2 AND $3', [user.hostId, start, end]),
       query('SELECT name, day FROM sale_days WHERE month_id = $1', [current.id]),
       one('SELECT submitted_at FROM availability_submissions WHERE host_id = $1 AND month_id = $2', [user.hostId, current.id]),
     ]);
+    const fmt = (iso: string) => fmtDate(iso, true);
+    const req = access.request;
     content = (
+      <>
+      {access.canEdit && !access.unlocked && access.cutoff && (
+        <div className="notice info">You can change your availability for {monthLabel(current.year, current.month)} until <strong>{fmt(access.cutoff)}</strong>. After that, you&rsquo;ll need to ask the ops team.</div>
+      )}
+      {access.unlocked && (
+        <div className="notice ok">The ops team approved your request: you can change your availability until <strong>{fmtDateTime(req!.until)}</strong>. Remember to press Save.</div>
+      )}
+      {!access.canEdit && (
+        <div className="notice warn avail-closed">
+          <div>
+            <strong>Changes are closed for {monthLabel(current.year, current.month)}</strong>
+            {access.closed === 'cutoff' && access.cutoff ? <> (the cutoff was {fmt(access.cutoff)})</> : <> (locked by the ops team)</>}.
+          </div>
+          {req?.status === 'pending' ? (
+            <p style={{ margin: '6px 0 0' }}>Your request to change it was sent {fmtDateTime(req.at)}. You&rsquo;ll be able to edit here once it&rsquo;s approved.</p>
+          ) : (
+            <form action={requestAvailabilityChange} className="avail-request">
+              {req?.status === 'declined' && <p className="small" style={{ margin: '4px 0' }}>Your last request was declined. You can ask again.</p>}
+              <input type="hidden" name="monthId" value={current.id} />
+              <input name="reason" placeholder="What do you need to change? (optional)" maxLength={500} />
+              <button type="submit" className="primary">Request to change</button>
+            </form>
+          )}
+        </div>
+      )}
       <AvailabilityGrid
         key={current.id}
         hostId={user.hostId} monthId={current.id} year={current.year} month={current.month}
         initial={hourRows.map(s => s.date + '|' + s.hour)}
         saleDays={Object.fromEntries(saleDays.map(s => [s.day, s.name]))}
-        editable={current.availability_open}
+        editable={access.canEdit}
         submittedAt={sub ? new Date(sub.submitted_at).toISOString() : null}
       />
+      </>
     );
   }
 
@@ -169,7 +202,7 @@ export default async function HostHome({ searchParams }: { searchParams: Promise
               {monthLabel(m.year, m.month)}
               <span className="small">
                 {m.id === thisMonth.id ? 'this month' : m.id === nextMonth.id ? 'next month' : ''}
-                {m.published_run_id ? ' · schedule out' : m.availability_open ? ' · availability open' : ''}
+                {m.published_run_id ? ' · schedule out' : !closedForHosts(m) ? ' · availability open' : ''}
               </span>
             </Link>
           ))}
@@ -177,9 +210,10 @@ export default async function HostHome({ searchParams }: { searchParams: Promise
         <div className="tabs" data-tour="host-tabs">
           <Link className={tab === 'schedule' ? 'on' : ''} href={link({ tab: 'schedule' })}>My schedule</Link>
           <Link className={tab === 'availability' ? 'on' : ''} href={link({ tab: 'availability' })}>
-            My availability {current.availability_open ? '' : '(locked)'}
+            My availability {closedForHosts(current) ? '(closed)' : ''}
           </Link>
         </div>
+        <Flash sp={sp} />
         {content}
     </AppShell>
   );

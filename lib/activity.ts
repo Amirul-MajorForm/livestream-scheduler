@@ -10,5 +10,9 @@ export async function logActivity(page: string, detail: string, author: string) 
 }
 
 export async function pageActivity(page: string, limit = 30) {
-  return query('SELECT at, author, detail FROM activity_log WHERE page = $1 ORDER BY at DESC, id DESC LIMIT $2', [pageKey(page), limit]);
+  // Show people by their name (Account page / ops team), not their login email.
+  return query(`SELECT a.at, a.detail,
+      COALESCE(NULLIF(u.name, '') || substr(a.author, length(split_part(a.author, ' ', 1)) + 1), a.author) AS author
+    FROM activity_log a LEFT JOIN users u ON lower(u.email) = lower(split_part(a.author, ' ', 1))
+    WHERE a.page = $1 ORDER BY a.at DESC, a.id DESC LIMIT $2`, [pageKey(page), limit]);
 }

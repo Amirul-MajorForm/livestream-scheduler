@@ -19,6 +19,15 @@ async function changePassword(f: FormData) {
   redirect('/account?ok=' + encodeURIComponent('Password changed'));
 }
 
+async function changeName(f: FormData) {
+  'use server';
+  const user = await requireUser();
+  const name = String(f.get('name') || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!name) redirect('/account?bad=' + encodeURIComponent('Enter your name'));
+  await query('UPDATE users SET name = $2 WHERE id = $1', [user.id, name]);
+  redirect('/account?ok=' + encodeURIComponent('Name saved'));
+}
+
 export default async function AccountPage({ searchParams }: { searchParams: Promise<{ ok?: string; bad?: string }> }) {
   const user = await requireUser();
   const sp = await searchParams;
@@ -31,6 +40,14 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         <h1>Your account</h1>
         <p className="muted">{user.email}</p>
         <Flash sp={sp} />
+        <div className="card" style={{ marginBottom: 16 }}>
+          <h2 style={{ marginTop: 0 }}>Your name</h2>
+          <p className="small muted" style={{ marginTop: 0 }}>Shown in change history, comments and the sidebar instead of your email.</p>
+          <form action={changeName} className="inline" style={{ flexWrap: 'wrap' }}>
+            <input name="name" defaultValue={user.name || ''} placeholder="e.g. Amirul" maxLength={60} required aria-label="Your name" />
+            <button className="primary" type="submit">Save name</button>
+          </form>
+        </div>
         <div className="card">
           <h2 style={{ marginTop: 0 }}>Change password</h2>
           <form action={changePassword} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

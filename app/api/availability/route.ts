@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getUser } from '@/lib/auth';
 import { one, query, tx } from '@/lib/db';
 import { logActivity } from '@/lib/activity';
+import { hostAccess } from '@/lib/availabilityAccess';
 import { mergeHours } from '@/lib/hours';
 import { fmtDate, formatTime } from '@/lib/format';
 import { monthRange } from '@/lib/data';
@@ -19,8 +20,8 @@ export async function PUT(req: Request) {
   if (user.role !== 'admin' && user.hostId !== hostId) return NextResponse.json({ error: 'Not allowed' }, { status: 403 });
   const m = await one('SELECT * FROM months WHERE id = $1', [monthId]);
   if (!m) return NextResponse.json({ error: 'Month not found' }, { status: 404 });
-  if (user.role !== 'admin' && !m.availability_open)
-    return NextResponse.json({ error: 'Availability for this month is locked. Ask the ops team to make changes.' }, { status: 403 });
+  if (user.role !== 'admin' && !(await hostAccess(m as any, hostId)).canEdit)
+    return NextResponse.json({ error: 'Changes for this month are closed. Use "Request to change" to ask the ops team.' }, { status: 403 });
 
   const { start, end } = monthRange(m.year, m.month);
   const valid = hours.filter(s => typeof s?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.date) &&
