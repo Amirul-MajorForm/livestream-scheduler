@@ -23,13 +23,15 @@ export interface StreamRow {
  * A host's streams, one compact row each: date, time, brand, platform, room, BAU/Mega, sales,
  * their earnings and status. On a phone the row wraps onto short lines.
  */
-export default function StreamList({ streams, showHost = false, brandColors, earnings }: {
+export default function StreamList({ streams, showHost = false, brandColors, earnings, changes }: {
   streams: StreamRow[];
   showHost?: boolean;
   /** Brand colour (edge colour) per brand, for the pills. */
   brandColors?: Record<string, string>;
   /** The host's sales and share of the fee per stream id (host view). */
   earnings?: Map<number, HostStream>;
+  /** Host view: streams that are new or changed since the host last pressed "Got it". */
+  changes?: Map<number, { kind: 'new' | 'changed'; what: string[] }>;
 }) {
   if (!streams.length) return <p className="muted">No streams.</p>;
   const withEarn = !!earnings;
@@ -46,12 +48,14 @@ export default function StreamList({ streams, showHost = false, brandColors, ear
         const e = earnings?.get(s.id);
         const st = e ? HOST_STATE[e.state] : null;
         const others = e?.coHosts.length ? e.coHosts.join(', ') : '';
+        const ch = changes?.get(s.id);
         return (
-          <div key={s.id} role="row" className={'slist-row' + (newDay ? ' new-day' : '') + (s.status === 'confirmed' ? ' confirmed' : '')}
+          <div key={s.id} role="row" className={'slist-row' + (newDay ? ' new-day' : '') + (s.status === 'confirmed' ? ' confirmed' : '') + (ch ? ' is-' + ch.kind : '')}
             style={brandColors?.[s.brand] ? { borderLeftColor: brandColors[s.brand] } : undefined}>
             <span className="d" role="cell">{newDay ? fmtDate(s.date) : ''}</span>
             <span className="t" role="cell">{fmtRange(s.start_min, s.end_min)}</span>
             <span className="b" role="cell">
+              {ch && <span className={'chg-tag ' + ch.kind} title={ch.kind === 'new' ? 'New since you last checked' : 'Changed: ' + ch.what.join(', ')}>{ch.kind === 'new' ? 'New' : 'Changed'}</span>}
               <BrandPill brand={s.brand} color={brandColors?.[s.brand]} />
               {showHost && <span className="muted"> &middot; {s.host_name || 'No host'}</span>}
               {others && <span className="small muted" title={`Shared with ${others}: you get an equal share of the fee`}> with {others}</span>}

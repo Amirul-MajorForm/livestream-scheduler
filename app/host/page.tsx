@@ -7,9 +7,10 @@ import AppShell from '@/components/AppShell';
 import TypedGreeting from '@/components/TypedGreeting';
 import AvailabilityGrid from '@/components/AvailabilityGrid';
 import { hostAccess, closedForHosts } from '@/lib/availabilityAccess';
-import { requestAvailabilityChange } from './actions';
+import { requestAvailabilityChange, markScheduleSeen } from './actions';
+import { hostChanges } from '@/lib/hostChanges';
 import Flash from '@/components/Flash';
-import { fmtDate, fmtDateTime } from '@/lib/format';
+import { fmtDate, fmtDateTime, fmtRange } from '@/lib/format';
 import StreamList, { type StreamRow } from '@/components/StreamList';
 import MonthCalendar from '@/components/MonthCalendar';
 import PlatformTag from '@/components/PlatformTag';
@@ -72,6 +73,9 @@ export default async function HostHome({ searchParams }: { searchParams: Promise
            AND (host_id = $2 OR lower($3) = ANY(regexp_split_to_array(lower(host_name), '\\s*(,|&|/|\\+| and )\\s*')))
          ORDER BY date, start_min`, [current.published_run_id, user.hostId, host?.name || ''])
       : [];
+    const changes = streams.length || current.published_run_id ? await hostChanges(user.hostId, current.id, streams as any) : null;
+    const nNew = changes ? [...changes.byId.values()].filter(c => c.kind === 'new').length : 0;
+    const nChanged = changes ? changes.byId.size - nNew : 0;
     const hours = Math.round(streams.reduce((a, x) => a + (x.end_min - x.start_min), 0) / 6) / 10;
     // Same brand colours as everywhere else in the app; calendar tiles use a tint of each.
     const edges = await loadBrandColors(streams.map(x => x.brand));
@@ -106,6 +110,31 @@ export default async function HostHome({ searchParams }: { searchParams: Promise
             <Link href={link({ view: 'calendar' })} className={view === 'calendar' ? 'on' : ''} role="tab" aria-selected={view === 'calendar'}>Calendar</Link>
           </div>
         </div>
+        {changes && (changes.byId.size > 0 || changes.removed.length > 0) && (
+          <div className="notice info sched-changes">
+            <form action={markScheduleSeen} className="sc-head">
+              <strong>Updates to your schedule</strong>
+              <span className="small">
+                {[nNew && `${nNew} new`, nChanged && `${nChanged} changed`, changes.removed.length && `${changes.removed.length} removed`].filter(Boolean).join(' \u00b7 ')}
+                {changes.since && <> since {fmtDateTime(changes.since)}</>}.{view !== 'calendar' && ' They\u2019re highlighted in the list below.'}
+              </span>
+              <input type="hidden" name="monthId" value={current.id} />
+              <input type="hidden" name="view" value={view} />
+              <button type="submit" className="small">Got it</button>
+            </form>
+            {changes.byId.size > 0 && (
+              <ul>
+                {streams.filter(x => changes.byId.has(x.id)).map(x => {
+                  const c = changes.byId.get(x.id)!;
+                  return <li key={x.id}><span className={'badge ' + (c.kind === 'new' ? 'ok' : 'warn')}>{c.kind === 'new' ? 'New' : 'Changed'}</span> {fmtDate(x.date)} {fmtRange(x.start_min, x.end_min)} {x.brand} ({x.platform}){c.what.length ? ': ' + c.what.join(', ') : ''}</li>;
+                })}
+              </ul>
+            )}
+            {changes.removed.length > 0 && (
+              <ul>{changes.removed.map((r, i) => <li key={i}><span className="badge bad">Removed</span> <s>{r}</s></li>)}</ul>
+            )}
+          </div>
+        )}
         {streams.length > 0 && (
           <div className="color-key" aria-label="Colour key">
             {[...new Set(streams.map(x => x.brand))].map(b => <BrandPill key={b} brand={b} color={edges[b]} />)}
@@ -119,7 +148,7 @@ export default async function HostHome({ searchParams }: { searchParams: Promise
               extraTip={Object.fromEntries([...earnBy].map(([id, e]) => [id, e.fee != null
                 ? `Your earnings ${money(e.fee)} (${HOST_STATE[e.state].label})` + (e.gmv != null ? `\nSales (GMV) ${money(e.gmv)}` : '')
                 : HOST_STATE[e.state].label]))} />
-          : <StreamList streams={streams} brandColors={edges} earnings={earnBy} />}
+          : <StreamList streams={streams} brandColors={edges} earnings={earnBy} changes={changes?.byId} />}
       </div>
     ) : (
       <div className="card" data-tour="host-schedule">

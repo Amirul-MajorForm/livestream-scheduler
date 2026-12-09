@@ -885,3 +885,15 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   .freeze4 tr:not(.comment-row) > :nth-child(4) { box-shadow: none; }
   .freeze4 tr:not(.comment-row) > :nth-child(1) { box-shadow: inset -1px 0 0 var(--border-strong); }
 }
+
+/* Host schedule: what's new or changed since they last pressed "Got it" */
+.sched-changes .sc-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.sched-changes .sc-head button { margin-left: auto; }
+.sched-changes ul { margin: 8px 0 0; padding-left: 0; list-style: none; }
+.sched-changes li { margin: 3px 0; font-size: 13px; }
+.slist-row.is-new:not(.head) { background: color-mix(in srgb, var(--good) 14%, transparent); }
+.slist-row.is-changed:not(.head) { background: color-mix(in srgb, var(--warn) 16%, transparent); }
+.chg-tag { display: inline-block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 1px 6px; border-radius: 999px; margin-right: 6px; color: #fff; vertical-align: middle; }
+.chg-tag.new { background: var(--good); }
+.chg-tag.changed { background: var(--warn); }
+.chg-what { color: var(--warn); font-weight: 600; }
