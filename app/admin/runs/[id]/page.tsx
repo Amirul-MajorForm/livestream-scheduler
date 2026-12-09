@@ -147,7 +147,18 @@ export default async function RunPage({ params, searchParams }: { params: Promis
     return s ? base + '?' + s : base;
   };
   // Live per-brand and overall hours (recounted from the streams, so edits are reflected).
-  const brands_ = brandStats(run.sections as SummarySection[], streams as any);
+  // Versions imported from the sheet were not made by the scheduler, so they carry no commitments
+  // summary: count them against the month's Commitments tab as it is now. Imported Mega streams
+  // have no sale name either, so take it from the sale day on that date.
+  let statSections = run.sections as SummarySection[];
+  if (!statSections.some(x => x.title.toLowerCase().startsWith('brand / campaign'))) {
+    const cm = await query(`SELECT c.period, c.sale, c.platform, c.qty, b.name AS brand FROM commitments c JOIN brands b ON b.id = c.brand_id
+      WHERE c.month_id = $1 ORDER BY c.sort_order, c.id`, [m.id]);
+    statSections = [...statSections, { title: 'Brand / campaign commitments', headers: [], rows: cm.map(c => [c.brand, String(c.period).toUpperCase(), c.sale, c.platform, c.qty]) }];
+  }
+  const saleOnDay = new Map(sales.map(x => [Number(x.day), String(x.name)]));
+  const statStreams = streams.map(x => x.sale ? x : { ...x, sale: saleOnDay.get(Number(String(x.date).slice(8, 10))) || '' });
+  const brands_ = brandStats(statSections, statStreams as any);
   const H = (sessions: number) => sessions * SESSION_HOURS;
   const tot = brands_.reduce((a, b) => ({
     bauC: a.bauC + b.bau.committed, bauF: a.bauF + b.bau.fulfilled, megaC: a.megaC + b.mega.committed, megaF: a.megaF + b.mega.fulfilled,
