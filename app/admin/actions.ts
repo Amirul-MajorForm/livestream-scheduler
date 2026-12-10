@@ -259,11 +259,13 @@ export async function updateStream(f: FormData) {
   const brand = s(f, 'brand'), platform = s(f, 'platform'), period = s(f, 'period').toUpperCase();
   if (!brand || !parsePlatforms(platform) || !['BAU', 'MEGA'].includes(period))
     back(editTo, 'Brand, platform and period are required', 'bad');
+  // Confirmed streams can be edited too (they stay confirmed), but must keep a host.
+  if (before?.status === 'confirmed' && !host) back(editTo, 'A confirmed stream needs a host. Pick one, or set it back to Tentative first.', 'bad');
   const done = await query(`UPDATE scheduled_streams SET host_id=$2, host_name=$3, room=$4, date=$5, start_min=$6, end_min=$7,
       brand=$9, platform=$10, period=$11, sale=$12, edited=TRUE
-    WHERE id=$1 AND run_id=$8 AND status = 'tentative' RETURNING id`,
+    WHERE id=$1 AND run_id=$8 RETURNING id`,
     [n(f, 'id'), hostId, host?.name ?? '', s(f, 'room'), s(f, 'date'), start, end, runId, brand, platform, period, period === 'MEGA' ? s(f, 'sale') : '']);
-  if (!done.length) back(to + `#s${n(f, 'id')}`, 'This stream is confirmed. Set it back to Tentative before editing.', 'bad');
+  if (!done.length) back(to, 'That stream is no longer in this version', 'bad');
   const after = await streamRow(Number(n(f, 'id')), Number(runId));
   if (before && after) {
     await rekey(before.month_id, streamKey(before), streamKey(after));
@@ -275,10 +277,11 @@ export async function updateStream(f: FormData) {
 export async function deleteStream(f: FormData) {
   const user = await requireAdmin();
   const before = await streamRow(Number(n(f, 'id')), Number(n(f, 'runId')));
-  const done = await query(`DELETE FROM scheduled_streams WHERE id = $1 AND run_id = $2 AND status = 'tentative' RETURNING id`, [n(f, 'id'), n(f, 'runId')]);
-  if (!done.length) back(returnPath(f, n(f, 'runId')), 'This stream is confirmed. Set it back to Tentative before removing it.', 'bad');
-  if (before) await logStream(before.month_id, streamKey(before), n(f, 'runId'), 'Removed', `from this version (${before.host_name || 'no host'})`, user.email);
-  back(returnPath(f, n(f, 'runId')), 'Stream removed');
+  const done = await query(`DELETE FROM scheduled_streams WHERE id = $1 AND run_id = $2 RETURNING id`, [n(f, 'id'), n(f, 'runId')]);
+  if (!done.length) back(returnPath(f, n(f, 'runId')), 'That stream is no longer in this version', 'bad');
+  if (before) await logStream(before.month_id, streamKey(before), n(f, 'runId'), 'Removed', `from this version (${before.host_name || 'no host'}${before.status === 'confirmed' ? ', was confirmed' : ''})`, user.email);
+  const cancelled = before?.status === 'confirmed' ? await cancelDroppedInvites(n(f, 'runId')) : '';
+  back(returnPath(f, n(f, 'runId')), 'Stream removed.' + cancelled);
 }
 
 /** Adds a comment to a schedule row (kept with the stream across versions). */
@@ -313,18 +316,17 @@ export async function setStreamAdmins(runId: number, id: number, names: string[]
   return { ok: true, admins: splitAdmins(value) };
 }
 
-/** Changes a stream's room from the schedule table (tentative streams only). Returns a result instead of reloading. */
+/** Changes a stream's room from the schedule table. Returns a result instead of reloading. */
 export async function setStreamRoom(runId: number, id: number, room: string): Promise<{ ok: boolean; error?: string }> {
   const user = await requireAdmin();
   const name = String(room ?? '').trim().slice(0, 60);
   const before = await streamRow(Number(id), Number(runId));
   if (!before) return { ok: false, error: 'That stream is no longer in this version. Reload the page.' };
-  if (before.status === 'confirmed') return { ok: false, error: 'Confirmed: set it back to Tentative first' };
   const { ROOM_EDIT_FROM } = await import('@/lib/rooms');
   if (String(before.date) < ROOM_EDIT_FROM) return { ok: false, error: 'Rooms before December 2026 stay as recorded' };
   if ((before.room || '') === name) return { ok: true };
-  const done = await query(`UPDATE scheduled_streams SET room = $3, edited = TRUE WHERE id = $1 AND run_id = $2 AND status = 'tentative' RETURNING id`, [id, runId, name]);
-  if (!done.length) return { ok: false, error: 'Confirmed: set it back to Tentative first' };
+  const done = await query(`UPDATE scheduled_streams SET room = $3, edited = TRUE WHERE id = $1 AND run_id = $2 RETURNING id`, [id, runId, name]);
+  if (!done.length) return { ok: false, error: 'That stream is no longer in this version. Reload the page.' };
   await logStream(before.month_id, streamKey(before), Number(runId), 'Edited', `room ${before.room || 'none'} → ${name || 'none'}`, user.email);
   await logActivity(`/admin/runs/${runId}`, `Room for ${streamLabel(before)}: ${before.room || 'none'} → ${name || 'none'}`, user.email);
   revalidatePath(`/admin/runs/${runId}`);
@@ -392,8 +394,8 @@ export async function setStreamStatus(f: FormData) {
   const live = !!(await one('SELECT 1 FROM months WHERE published_run_id = $1', [runId]));
   const cancelled = status === 'tentative' ? await cancelDroppedInvites(runId) : '';
   back(returnPath(f, runId) + `#s${n(f, 'id')}`, status === 'confirmed'
-    ? 'Confirmed and locked. ' + (live ? 'The host sees it as confirmed.' : 'Hosts will see it once you publish this version.')
-    : 'Set back to tentative. You can edit it again.' + cancelled);
+    ? 'Confirmed. ' + (live ? 'The host sees it as confirmed.' : 'Hosts will see it once you publish this version.')
+    : 'Set back to tentative.' + cancelled);
 }
 
 /** Confirms (or un-confirms) every stream id posted, e.g. all streams currently shown in the list. Streams without a host are skipped. */
@@ -416,7 +418,7 @@ export async function setManyStatus(f: FormData) {
 
 /**
  * Bulk edit from the schedule table: the ticked rows get a new status, room and/or admin, or are removed.
- * Same rules as one-by-one: status only for the listed people, confirmed rows locked for other changes,
+ * Same rules as one-by-one: status only for the listed people, confirmed rows keep a host,
  * rooms only from December 2026 on.
  */
 export async function bulkEditStreams(f: FormData) {
@@ -430,13 +432,14 @@ export async function bulkEditStreams(f: FormData) {
   const { ROOM_EDIT_FROM } = await import('@/lib/rooms');
 
   if (s(f, 'op') === 'remove') {
-    const gone = rows.filter(r => r.status !== 'confirmed');
-    if (gone.length) await query(`DELETE FROM scheduled_streams WHERE run_id = $1 AND id = ANY($2::int[]) AND status = 'tentative'`, [runId, gone.map(r => r.id)]);
-    for (const r of gone) await logStream(r.month_id, streamKey(r), runId, 'Removed', `from this version (bulk, ${r.host_name || 'no host'})`, user.email);
-    back(to, `Removed ${gone.length} stream${gone.length === 1 ? '' : 's'}` + (rows.length > gone.length ? ` (${rows.length - gone.length} confirmed kept)` : ''));
+    const gone = rows;
+    if (gone.length) await query(`DELETE FROM scheduled_streams WHERE run_id = $1 AND id = ANY($2::int[])`, [runId, gone.map(r => r.id)]);
+    for (const r of gone) await logStream(r.month_id, streamKey(r), runId, 'Removed', `from this version (bulk, ${r.host_name || 'no host'}${r.status === 'confirmed' ? ', was confirmed' : ''})`, user.email);
+    const cancelled = gone.some(r => r.status === 'confirmed') ? await cancelDroppedInvites(runId) : '';
+    back(to, `Removed ${gone.length} stream${gone.length === 1 ? '' : 's'}.` + cancelled);
   }
 
-  // Any other column (tentative rows only, like editing one by one). Blank / "no change" leaves it alone.
+  // Any other column (like editing one by one). Blank / "no change" leaves it alone. Confirmed rows stay confirmed.
   const B = {
     date: s(f, 'date'), start: s(f, 'start') ? parseTimeInput(f.get('start')) : null, end: s(f, 'end') ? parseTimeInput(f.get('end')) : null,
     host: f.get('hostId') == null ? '__keep' : String(f.get('hostId')), brand: s(f, 'brand'), period: s(f, 'period').toUpperCase(),
@@ -450,7 +453,6 @@ export async function bulkEditStreams(f: FormData) {
     const host = B.host && B.host !== '__keep' ? await one('SELECT id, name FROM hosts WHERE id = $1', [Number(B.host)]) : null;
     let changed = 0, locked = 0, badTime = 0;
     for (const r of rows) {
-      if (r.status === 'confirmed') { locked++; continue; }
       const len = r.end_min - r.start_min;
       let start = B.start ?? r.start_min, end = B.end != null ? (B.end === 0 ? 1440 : B.end) : (B.start != null ? B.start + len : r.end_min);
       if (end <= start) { badTime++; continue; }
@@ -461,10 +463,11 @@ export async function bulkEditStreams(f: FormData) {
         brand: B.brand || r.brand, period, platform: B.platform || r.platform,
         sale: period !== 'MEGA' ? '' : B.sale !== '__keep' ? B.sale : r.sale,
       };
+      if (r.status === 'confirmed' && !next.host_name) { locked++; continue; }
       const desc = describeChange(r, { ...r, ...next });
       if (desc === 'no changes') continue;
       await query(`UPDATE scheduled_streams SET date=$3, start_min=$4, end_min=$5, host_id=$6, host_name=$7, brand=$8, period=$9, platform=$10, sale=$11, edited=TRUE
-        WHERE run_id=$1 AND id=$2 AND status='tentative'`,
+        WHERE run_id=$1 AND id=$2`,
         [runId, r.id, next.date, next.start_min, next.end_min, next.host_id, next.host_name, next.brand, next.period, next.platform, next.sale]);
       await rekey(r.month_id, streamKey(r), streamKey(next));
       await logStream(r.month_id, streamKey(next), runId, 'Edited', desc + ' (bulk)', user.email);
@@ -472,20 +475,20 @@ export async function bulkEditStreams(f: FormData) {
       changed++;
     }
     done.push(`edited ${changed}`);
-    if (locked) skipped.push(`${locked} confirmed left as they were (set them to Tentative to edit)`);
+    if (locked) skipped.push(`${locked} confirmed kept their host (a confirmed stream needs one: set it to Tentative first)`);
     if (badTime) skipped.push(`${badTime} skipped because the end would be before the start`);
   }
 
-  // Room (tentative rows from December 2026 on).
+  // Room (rows from December 2026 on).
   const room = f.get('room');
   if (room != null && room !== '__keep') {
     const name = String(room).trim();
-    const ok = rows.filter(r => r.status !== 'confirmed' && String(r.date) >= ROOM_EDIT_FROM && (r.room || '') !== name);
-    if (ok.length) await query(`UPDATE scheduled_streams SET room = $3, edited = TRUE WHERE run_id = $1 AND id = ANY($2::int[]) AND status = 'tentative'`, [runId, ok.map(r => r.id), name]);
+    const ok = rows.filter(r => String(r.date) >= ROOM_EDIT_FROM && (r.room || '') !== name);
+    if (ok.length) await query(`UPDATE scheduled_streams SET room = $3, edited = TRUE WHERE run_id = $1 AND id = ANY($2::int[])`, [runId, ok.map(r => r.id), name]);
     for (const r of ok) { await logStream(r.month_id, streamKey(r), runId, 'Edited', `room ${r.room || 'none'} → ${name || 'none'} (bulk)`, user.email); r.room = name; }
     done.push(`room on ${ok.length}`);
-    const locked = rows.filter(r => r.status === 'confirmed' || String(r.date) < ROOM_EDIT_FROM).length;
-    if (locked) skipped.push(`${locked} confirmed or before December kept their room`);
+    const locked = rows.filter(r => String(r.date) < ROOM_EDIT_FROM).length;
+    if (locked) skipped.push(`${locked} before December kept their room`);
   }
 
   // Admins: add one person, or clear.

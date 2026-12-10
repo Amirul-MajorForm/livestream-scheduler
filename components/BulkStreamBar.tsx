@@ -75,12 +75,12 @@ export default function BulkStreamBar({ canStatus, rooms, team, hosts, brands, s
           <label className="bulk-field">Date <input type="date" name="date" form="bulk-streams" min={minDate} max={maxDate} /></label>
           <label className="bulk-field">Start <input name="start" form="bulk-streams" className="hhmm" placeholder="20:00" pattern="[0-2]?[0-9]:[0-5][0-9]" title="24-hour, e.g. 20:00. Blank = no change. If you only change the start, the length stays the same." /></label>
           <label className="bulk-field">End <input name="end" form="bulk-streams" className="hhmm" placeholder="22:00" pattern="[0-2]?[0-9]:[0-5][0-9]" title="24-hour, e.g. 22:00 (00:00 = midnight). Blank = no change." /></label>
-          <span className="muted small">Only tentative rows change. Blank means no change.</span>
+          <span className="muted small">Blank means no change. Confirmed rows stay confirmed.</span>
         </div>
       )}
       <button type="submit" form="bulk-streams" className="primary">Apply</button>
       <button type="submit" form="bulk-streams" name="op" value="remove" className="link danger"
-        onClick={e => { if (!confirm(`Remove ${checked} ticked stream(s) from this version? Confirmed ones are kept.`)) e.preventDefault(); }}>Remove</button>
+        onClick={e => { if (!confirm(`Remove ${checked} ticked stream(s) from this version? Confirmed ones are removed too, and their calendar invites cancelled.`)) e.preventDefault(); }}>Remove</button>
       {invites && (
         <button type="submit" form="bulk-streams" formAction={sendCalendarInvitesFor} className="bulk-invite"
           title="Send Google Calendar invites (or updates) for the ticked confirmed streams only"

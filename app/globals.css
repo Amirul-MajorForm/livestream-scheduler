@@ -771,8 +771,10 @@ td .down { color: var(--bad); font-weight: 600; }
 .freeze4 tbody tr.row-editing > td:nth-child(-n+4) { background: var(--accent-light); }
 .freeze4 tr.row-editing > td:nth-child(-n+4) input, .freeze4 tr.row-editing > td:nth-child(-n+4) select { max-width: 100%; }
 .freeze4 tr.row-editing > td:nth-child(2) input.hhmm { width: 40px; padding-left: 3px; padding-right: 3px; }
-.comment-cell { max-width: 220px; }
-.comment-link { display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); max-width: 210px; }
+.comment-cell { max-width: 130px; }
+/* Comments column: narrow by default (the full text is in the tooltip); drag the heading to widen it. */
+.freeze4 tr:not(.comment-row) > td.comment-cell, .freeze4 thead tr > th:nth-child(10) { max-width: var(--c10, 130px); width: var(--c10, 130px); }
+.comment-link { display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); max-width: 100%; min-width: 0; }
 .comment-link:hover { text-decoration: none; color: var(--accent); }
 .comment-link.on { color: var(--accent); }
 .comment-ico { font-size: 12px; filter: grayscale(1); opacity: .7; }

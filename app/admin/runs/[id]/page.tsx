@@ -353,7 +353,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
             <input type="hidden" name="runId" value={run.id} /><input type="hidden" name="status" value="confirmed" />
             <input type="hidden" name="returnTo" value={qs({})} />
             <input type="hidden" name="ids" value={shown.filter(x => x.status !== 'confirmed' && x.host_name).map(x => x.id).join(',')} />
-            <ConfirmButton className="primary" message={`Confirm ${shown.filter(x => x.status !== 'confirmed' && x.host_name).length} streams shown? Hosts will see them as confirmed and they will be locked.`}>
+            <ConfirmButton className="primary" message={`Confirm ${shown.filter(x => x.status !== 'confirmed' && x.host_name).length} streams shown? Hosts will see them as confirmed.`}>
               Confirm {filtered ? 'these' : 'all'} ({shown.filter(x => x.status !== 'confirmed' && x.host_name).length})
             </ConfirmButton>
           </form>
@@ -363,7 +363,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
             <input type="hidden" name="runId" value={run.id} /><input type="hidden" name="status" value="tentative" />
             <input type="hidden" name="returnTo" value={qs({})} />
             <input type="hidden" name="ids" value={shown.filter(x => x.status === 'confirmed').map(x => x.id).join(',')} />
-            <ConfirmButton className="link" message="Set these confirmed streams back to tentative (unlocks them)?">Unconfirm</ConfirmButton>
+            <ConfirmButton className="link" message="Set these confirmed streams back to tentative?">Unconfirm</ConfirmButton>
           </form>
         )}
         </div>
@@ -413,7 +413,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                     </td>
                     <td className="nw">{s.platform}</td>
                     <td className="nw">
-                      {s.status !== 'confirmed' && s.date >= ROOM_EDIT_FROM
+                      {s.date >= ROOM_EDIT_FROM
                         ? <RoomSelect runId={run.id} id={s.id} value={s.room || ''} rooms={rooms.map(r => String(r.name))} colors={Object.fromEntries(roomColor)}
                             save={setStreamRoom} label={`Room for ${s.brand} ${fmtDate(s.date)}`} />
                         : s.room ? <span className="room-pill" style={{ '--bc': roomColor.get(String(s.room).toLowerCase()) || 'var(--neutral)' } as React.CSSProperties}>{s.room}</span>
@@ -458,20 +458,18 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                       </span>
                     </td>
                     <td className="nw">
-                      {s.status === 'confirmed' ? (
-<>                        <span className="small muted" data-tip={'Locked:\nConfirmed streams can\u2019t be edited or removed. Set the status back to Tentative first.'}>Locked</span>
-                        {invited.get(streamKey(s)) === 'sent' && <span className="inv-tag sent" data-tip={'Calendar invite sent and up to date.'}>Invited</span>}
-                        {invited.get(streamKey(s)) === 'pending' && <span className="inv-tag pending" data-tip={'Calendar invite not sent yet, or changed since it was sent. Tick it and press Send invites, or use Send invites above for all.'}>Invite to send</span>}</>
-                      ) : (
-                        <span className="row-actions">
-                          <Link href={qs({ edit: String(s.id) }) + `#s${s.id}`}>Edit</Link>
-                          <form action={deleteStream}>
-                            <input type="hidden" name="id" value={s.id} /><input type="hidden" name="runId" value={run.id} />
-                            <input type="hidden" name="returnTo" value={qs({})} />
-                            <ConfirmButton className="link danger" message="Remove this stream from this version?">Remove</ConfirmButton>
-                          </form>
-                        </span>
-                      )}
+                      <span className="row-actions">
+                        <Link href={qs({ edit: String(s.id) }) + `#s${s.id}`}>Edit</Link>
+                        <form action={deleteStream}>
+                          <input type="hidden" name="id" value={s.id} /><input type="hidden" name="runId" value={run.id} />
+                          <input type="hidden" name="returnTo" value={qs({})} />
+                          <ConfirmButton className="link danger" message={s.status === 'confirmed'
+                            ? `Remove this confirmed stream from this version?${published ? ' The host will no longer see it' + (invited.get(streamKey(s)) === 'sent' ? ' and their calendar invite is cancelled.' : '.') : ''}`
+                            : 'Remove this stream from this version?'}>Remove</ConfirmButton>
+                        </form>
+                      </span>
+                      {invited.get(streamKey(s)) === 'sent' && <span className="inv-tag sent" data-tip={'Calendar invite sent and up to date.'}>Invited</span>}
+                      {invited.get(streamKey(s)) === 'pending' && <span className="inv-tag pending" data-tip={'Calendar invite not sent yet, or changed since it was sent. Tick it and press Send invites, or use Send invites above for all.'}>Invite to send</span>}
                     </td>
                     <td className="tags">
                       {s.fixed && !s.edited && <span className="badge tip" tabIndex={0} data-tip={'Pre-planned:\n' + FLAG_HELP['Pre-planned']}>Pre-planned</span>}
@@ -482,7 +480,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                       ))}
                     </td>
                   </tr>
-                  {sp.edit === String(s.id) && s.status !== 'confirmed' && (
+                  {sp.edit === String(s.id) && (
                     <tr className="comment-row edit-row">
                       <td colSpan={13}>
                         <form action={updateStream} className="comment-panel edit-panel">
