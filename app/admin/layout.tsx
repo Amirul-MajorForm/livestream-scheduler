@@ -7,7 +7,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const user = await requireAdmin();
   return (
     <AppShell user={user} links={[
-      { href: '/admin', label: 'Months', icon: 'calendar' },
+      { href: '/admin', label: 'Home', icon: 'home', exact: true },
+      { href: '/admin/months', label: 'Months', icon: 'calendar' },
       { href: '/admin/hosts', label: 'Hosts', icon: 'users' },
       { href: '/admin/settings', label: 'Brands, rooms & team', icon: 'layers' },
       { href: '/admin/rules', label: 'Planning rules', icon: 'sliders' },

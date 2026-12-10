@@ -7,9 +7,10 @@ import Tour from './Tour';
 import ThemeToggle from './ThemeToggle';
 import ChangeLog from './ChangeLog';
 
-export type NavIcon = 'calendar' | 'users' | 'layers' | 'sliders' | 'upload' | 'clock' | 'back' | 'dollar' | 'chart';
+export type NavIcon = 'home' | 'calendar' | 'users' | 'layers' | 'sliders' | 'upload' | 'clock' | 'back' | 'dollar' | 'chart';
 
 const PATHS: Record<NavIcon | 'user' | 'logout' | 'menu' | 'live', React.ReactNode> = {
+  home: <><path d="M3.5 11 12 4l8.5 7" /><path d="M5.5 9.5V20h5v-5.5h3V20h5V9.5" /></>,
   calendar: <><rect x="3.5" y="5" width="17" height="15" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>,
   users: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5" /><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.7.8 2.7 2.5 3 5.2" /></>,
   layers: <><path d="m12 3 9 5-9 5-9-5z" /><path d="m3 13 9 5 9-5" /></>,

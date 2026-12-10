@@ -183,7 +183,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
       <div className="page-head">
         <div>
           <div className="small muted">
-            <Link href="/admin">Months</Link> / <Link href={`/admin/months/${m.id}?tab=schedule`}>{monthLabel(m.year, m.month)}</Link> /
+            <Link href="/admin/months">Months</Link> / <Link href={`/admin/months/${m.id}?tab=schedule`}>{monthLabel(m.year, m.month)}</Link> /
           </div>
           <h1>{run.label || 'Version #' + run.id} {published && <span className="badge accent">Published</span>}</h1>
           <p className="muted small">Generated {fmtDateTime(run.created_at)}</p>

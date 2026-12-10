@@ -34,7 +34,7 @@ function back(path: string, msg?: string, kind: 'ok' | 'bad' = 'ok'): never {
 export async function createMonth(f: FormData) {
   await requireAdmin();
   const [y, m] = s(f, 'ym').split('-').map(Number);
-  if (!y || !m) back('/admin', 'Pick a month', 'bad');
+  if (!y || !m) back('/admin/months', 'Pick a month', 'bad');
   const copyFrom = n(f, 'copyFrom');
   // A month may already exist because a host opened it to enter availability early. If it has no
   // commitments or sale days yet, fill it in instead of refusing.
@@ -64,7 +64,7 @@ export async function createMonth(f: FormData) {
 export async function deleteMonth(f: FormData) {
   await requireAdmin();
   await query('DELETE FROM months WHERE id = $1', [n(f, 'monthId')]);
-  back('/admin', 'Month deleted');
+  back('/admin/months', 'Month deleted');
 }
 
 export async function updateMonthRules(f: FormData) {
@@ -205,7 +205,7 @@ export async function unpublishMonth(f: FormData) {
 export async function deleteRun(f: FormData) {
   await requireAdmin();
   const run = await one('SELECT r.month_id, m.published_run_id = r.id AS published FROM schedule_runs r JOIN months m ON m.id = r.month_id WHERE r.id = $1', [n(f, 'runId')]);
-  if (!run) back('/admin', 'That version no longer exists', 'bad');
+  if (!run) back('/admin/months', 'That version no longer exists', 'bad');
   if (run.published) back(s(f, 'returnTo') || `/admin/runs/${n(f, 'runId')}`, 'This version is published. Unpublish it (or publish another version) before deleting it.', 'bad');
   await query('DELETE FROM schedule_runs WHERE id = $1', [n(f, 'runId')]);
   back(`/admin/months/${run.month_id}?tab=schedule`, 'Version deleted');
@@ -928,7 +928,7 @@ export async function removeSale(f: FormData) {
   await requireAdmin();
   await query('DELETE FROM stream_sales WHERE id = $1', [Number(s(f, 'id'))]);
   const returnTo = s(f, 'returnTo');
-  back(returnTo.startsWith('/admin/months/') ? returnTo : '/admin', 'Sales entry removed');
+  back(returnTo.startsWith('/admin/months/') ? returnTo : '/admin/months', 'Sales entry removed');
 }
 
 /** Clears the "availability updates" notice for the listed changes. */

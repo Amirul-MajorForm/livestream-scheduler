@@ -3,7 +3,7 @@ import { getUser } from '@/lib/auth';
 import { one, query, tx } from '@/lib/db';
 import { logActivity } from '@/lib/activity';
 import { hostAccess } from '@/lib/availabilityAccess';
-import { mergeHours } from '@/lib/hours';
+import { summariseDays } from '@/lib/availSummary';
 import { fmtDate, formatTime } from '@/lib/format';
 import { monthRange } from '@/lib/data';
 
@@ -66,7 +66,7 @@ export async function PUT(req: Request) {
         if (h >= 10 && h <= 23 && before.has(key(st.date, h)) && !after.has(key(st.date, h))) return true;
       return false;
     }).map(st => ({ kind: st.kind, date: String(st.date).slice(0, 10), time: formatTime(st.start_min) + '–' + formatTime(st.end_min % 1440 || 1440), brand: st.brand, platform: st.platform }));
-    const desc = (l: { date: string; hours: number[] }[]) => l.map(x => fmtDate(x.date) + ' ' + mergeHours(x.hours)).join('; ');
+    const desc = (l: { date: string; hours: number[] }[]) => summariseDays(l).map(g => `${g.hours} on ${g.days}`).join('; ');
     const parts = [added.length && 'added ' + desc(added), removed.length && 'removed ' + desc(removed)].filter(Boolean).join('. ');
     const who = user.role === 'admin' ? `${user.email} (for ${host?.name})` : user.email;
     await logActivity(`/admin/months/${monthId}`, `Availability for ${host?.name}: ${parts}` + (conflicts.length ? `. Clashes with ${conflicts.length} stream(s).` : ''), who);

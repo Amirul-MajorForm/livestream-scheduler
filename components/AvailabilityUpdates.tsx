@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { query } from '@/lib/db';
 import { fmtDate, fmtDateTime } from '@/lib/format';
-import { mergeHours } from '@/lib/hours';
+import { summariseDays } from '@/lib/availSummary';
 import { monthLabel } from '@/lib/data';
 import { markAvailabilitySeen, decideAvailabilityRequest } from '@/app/admin/actions';
 
@@ -51,7 +51,9 @@ export default async function AvailabilityUpdates({ monthId, returnTo }: { month
   );
   if (!rows.length) return requestBox || null;
   const clashes = rows.reduce((n, r) => n + (r.conflicts as Clash[]).length, 0);
-  const desc = (l: Day[]) => l.map(x => fmtDate(x.date) + ' ' + mergeHours(x.hours)).join('; ');
+  const bullets = (l: Day[], kind: 'add' | 'rem') => summariseDays(l).map((g, i) => (
+    <li key={kind + i} className={'au-' + kind}><b>{kind === 'add' ? 'Added' : 'Removed'} {g.hours}</b> <span className="au-days">on {g.days}</span></li>
+  ));
   return (
     <>
     {requestBox}
@@ -71,10 +73,11 @@ export default async function AvailabilityUpdates({ monthId, returnTo }: { month
           <li key={r.id}>
             <span className="muted small">{fmtDateTime(r.at)}</span>{' '}
             <Link href={`/admin/months/${r.month_id}?tab=availability&host=${r.host_id}`}><strong>{r.host}</strong></Link>
-            {!monthId && <span className="muted small"> ({monthLabel(r.year, r.month)})</span>}:{' '}
-            {(r.added as Day[]).length > 0 && <span className="au-add">added {desc(r.added)}</span>}
-            {(r.added as Day[]).length > 0 && (r.removed as Day[]).length > 0 && '. '}
-            {(r.removed as Day[]).length > 0 && <span className="au-rem">removed {desc(r.removed)}</span>}
+            {!monthId && <span className="muted small"> ({monthLabel(r.year, r.month)})</span>}
+            <ul className="au-changes">
+              {bullets(r.added, 'add')}
+              {bullets(r.removed, 'rem')}
+            </ul>
             {(r.conflicts as Clash[]).map((c, i) => (
               <div key={i} className="au-clash">
                 &#9888; Clashes with {c.kind.toLowerCase()} stream: {fmtDate(c.date)} {c.time} {c.brand} ({c.platform})

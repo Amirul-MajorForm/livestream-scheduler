@@ -926,3 +926,9 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .bad-text { color: var(--bad); font-style: normal; }
 .months-title { margin: 4px 0 2px; }
 @media (max-width: 640px) { .up-row { grid-template-columns: auto 1fr auto; grid-template-areas: 't t p' 'b h h' 'm m s'; } }
+
+.avail-updates > ul > li { margin: 8px 0; }
+.avail-updates ul.au-changes { list-style: disc; margin: 3px 0 0; padding-left: 18px; max-height: none; overflow: visible; }
+.avail-updates ul.au-changes li { margin: 2px 0; font-size: 12.5px; }
+.avail-updates ul.au-changes li::marker { color: currentColor; }
+.avail-updates ul.au-changes .au-days { color: var(--text-secondary); font-weight: 400; }

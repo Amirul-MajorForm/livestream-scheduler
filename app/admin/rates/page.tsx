@@ -109,7 +109,7 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
           </div>
         </form>
       </div>
-      <p className="small muted">Sales are entered per month: open a month from <Link href="/admin">Months</Link> and choose <em>Sales &amp; earnings</em>.</p>
+      <p className="small muted">Sales are entered per month: open a month from <Link href="/admin/months">Months</Link> and choose <em>Sales &amp; earnings</em>.</p>
     </>
   );
 }

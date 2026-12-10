@@ -49,7 +49,7 @@ export default async function MonthPage({ params, searchParams }: { params: Prom
     <>
       <div className="page-head">
         <div>
-          <div className="small muted"><Link href="/admin">Months</Link> /</div>
+          <div className="small muted"><Link href="/admin/months">Months</Link> /</div>
           <h1>{monthLabel(m.year, m.month)}</h1>
         </div>
         <div className="inline">
