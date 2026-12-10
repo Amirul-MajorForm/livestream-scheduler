@@ -64,7 +64,7 @@ async function wanted(monthId: number) {
 export async function previewInvites(monthId: number) {
   const [{ list, noEmail }, sent] = await Promise.all([
     wanted(monthId),
-    query('SELECT stream_key AS key, date, sig, event_id FROM calendar_invites WHERE month_id = $1', [monthId]),
+    query('SELECT stream_key AS key, date, sig, event_id, attendees FROM calendar_invites WHERE month_id = $1', [monthId]),
   ]);
   const plan = planInvites(list, sent.map(r => ({ ...r, date: String(r.date).slice(0, 10) })) as any, todaySG());
   return { configured: gcalConfigured(), plan, noEmail, total: list.length };
@@ -85,14 +85,15 @@ export async function sendInvites(monthId: number) {
   }
   for (const w of plan.update) {
     try {
-      try { await gcal.patch(w.event_id, w.body); }
+      try { await gcal.patch(w.event_id, w.body, w.notify); }
       catch (e) {
         // Deleted by hand in Google: send it again as a new invite.
         if ((e as { status?: number }).status !== 404 && (e as { status?: number }).status !== 410) throw e;
         const ev = await gcal.insert(w.body); w.event_id = ev.id;
       }
-      await query('UPDATE calendar_invites SET event_id = $3, date = $4, attendees = $5, sig = $6, updated_at = now() WHERE month_id = $1 AND stream_key = $2',
-        [monthId, w.key, w.event_id, w.date, w.attendees, w.sig]);
+      // A moved stream keeps its event: the saved invite moves to the stream's new key.
+      await query('UPDATE calendar_invites SET stream_key = $7, event_id = $3, date = $4, attendees = $5, sig = $6, updated_at = now() WHERE month_id = $1 AND stream_key = $2',
+        [monthId, w.fromKey, w.event_id, w.date, w.attendees, w.sig, w.key]);
       done.updated++;
     } catch (e) { errors.push(`${w.key}: ${(e as Error).message}`); }
   }

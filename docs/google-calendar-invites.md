@@ -1,8 +1,8 @@
 # Host calendar invites: Google setup
 
 The app sends each host a Google Calendar invite for every confirmed stream in the published
-schedule, from **live@majorform.co**. Google emails the invite, any update (time, room…) and any
-cancellation. To do this the app uses a Google *service account* that is allowed to manage
+schedule, from **live@majorform.co**. Google emails the new invite and any cancellation; changes
+(time, date, room…) update the same invite quietly, without an email. To do this the app uses a Google *service account* that is allowed to manage
 live@majorform.co's calendar events.
 
 This needs a **Google Workspace super admin** for majorform.co (about 15–30 minutes).
@@ -58,4 +58,12 @@ Notes
 - Only confirmed streams from today onwards get invites; past streams are left alone.
 - Hosts without a calendar email on their host page are listed in the bar and skipped.
 - Co-hosted streams invite every host on the stream.
+- Each stream keeps one Google event (same event ID) for good. Changes patch that event quietly, so
+  it simply moves in the host's calendar. This holds even when a different version is published or
+  the sheet is re-imported: a stream whose time, date or brand changed is matched to the same
+  host's existing invite (same day first, then same brand) instead of being cancelled and re-sent.
+- Exceptions that do email: a brand-new invite, a cancellation, and a change of host (the new host
+  must receive the invite; the old one gets a cancellation).
+- Quiet updates show up in Google Calendar (Gmail and Workspace accounts). Hosts who only use the
+  emailed .ics in another calendar app (Outlook, Apple) won't see quiet changes.
 - Deleting an event by hand in live@'s calendar is fine: the next Send re-creates it if needed.

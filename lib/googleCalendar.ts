@@ -54,10 +54,12 @@ async function call(method: string, path: string, body?: unknown) {
   return out;
 }
 
-// sendUpdates=all: Google emails the guests for each create, change and cancellation.
+// New invites and cancellations email the guests (sendUpdates=all). Changes to an existing invite
+// are quiet (sendUpdates=none): Google updates the event in each guest's calendar without an email.
+// Pass notify when the guest list changed, so a newly added host receives the invite.
 export const gcal = {
   check: () => call('GET', ''),
   insert: (event: unknown) => call('POST', '/events?sendUpdates=all', event) as Promise<{ id: string }>,
-  patch: (id: string, event: unknown) => call('PATCH', `/events/${encodeURIComponent(id)}?sendUpdates=all`, event),
+  patch: (id: string, event: unknown, notify = false) => call('PATCH', `/events/${encodeURIComponent(id)}?sendUpdates=${notify ? 'all' : 'none'}`, event),
   remove: (id: string) => call('DELETE', `/events/${encodeURIComponent(id)}?sendUpdates=all`),
 };

@@ -18,3 +18,22 @@ test('invites: local times, including streams that end after midnight', () => {
   assert.equal(localDateTime('2026-12-01', 21 * 60 + 30), '2026-12-01T21:30:00');
   assert.equal(localDateTime('2026-12-31', 24 * 60 + 30), '2027-01-01T00:30:00');
 });
+
+test('invites: a moved stream reuses its event quietly; a new host gets notified', () => {
+  const w = (key: string, date: string, who: string[]) => ({ key, date, sig: 'new', attendees: who, body: {} });
+  const s = (key: string, date: string, who: string[], id: string) => ({ key, date, sig: 'old', event_id: id, attendees: who });
+  const p = planInvites(
+    [w('2026-12-20|1200|Dettol|TikTok', '2026-12-20', ['a@x']),   // was 18:00, now 20:00 the same day
+     w('2026-12-22|1080|MOOM|TikTok', '2026-12-22', ['b@x']),     // moved from the 21st
+     w('2026-12-23|1080|Durex|TikTok', '2026-12-23', ['d@x']),    // same stream, host changed
+     w('2026-12-24|1080|Oatside|TikTok', '2026-12-24', ['e@x'])], // brand new
+    [s('2026-12-20|1080|Dettol|TikTok', '2026-12-20', ['a@x'], 'e1'),
+     s('2026-12-21|1080|MOOM|TikTok', '2026-12-21', ['b@x'], 'e2'),
+     s('2026-12-23|1080|Durex|TikTok', '2026-12-23', ['c@x'], 'e3'),
+     s('2026-12-25|1080|Zenyum|TikTok', '2026-12-25', ['z@x'], 'e4')],
+    '2026-12-10');
+  assert.deepEqual(p.update.map(u => [u.event_id, u.fromKey.split('|')[0], u.key.split('|')[0], u.notify]).sort(), [
+    ['e1', '2026-12-20', '2026-12-20', false], ['e2', '2026-12-21', '2026-12-22', false], ['e3', '2026-12-23', '2026-12-23', true]]);
+  assert.deepEqual(p.create.map(x => x.key), ['2026-12-24|1080|Oatside|TikTok']);
+  assert.deepEqual(p.cancel.map(x => x.event_id), ['e4']);
+});
