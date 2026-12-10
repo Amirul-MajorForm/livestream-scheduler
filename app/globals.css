@@ -979,3 +979,10 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .multi-filter .caret { font-size: 10px; color: var(--text-muted); }
 .mf-pop { width: 250px; }
 .mf-actions { display: flex; justify-content: space-between; margin-bottom: 4px; }
+.inv-preview { flex-basis: 100%; order: 3; }
+.inv-preview summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+.inv-preview .table-wrap { margin-top: 8px; max-height: 360px; overflow: auto; }
+.inv-act { font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; background: var(--surface-alt); color: var(--text-secondary); }
+.inv-act.new, .inv-act.update { background: var(--accent-light); color: var(--accent); }
+.inv-act.cancel { background: var(--bad-bg); color: var(--bad); }
+.inv-act.sent { background: var(--good-bg); color: var(--good); }

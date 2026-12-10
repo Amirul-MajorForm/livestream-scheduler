@@ -69,7 +69,36 @@ export async function previewInvites(monthId: number) {
     query('SELECT stream_key AS key, date, sig, event_id, attendees FROM calendar_invites WHERE month_id = $1', [monthId]),
   ]);
   const plan = planInvites(list, sent.map(r => ({ ...r, date: String(r.date).slice(0, 10) })) as any, todaySG());
-  return { configured: gcalConfigured(), plan, noEmail, total: list.length };
+  return { configured: gcalConfigured(), plan, noEmail, total: list.length, sent: sent.map(r => ({ key: r.key as string, date: String(r.date).slice(0, 10), attendees: (r.attendees || []) as string[] })) };
+}
+
+export type RecipientRow = { key: string; date: string; start: number; brand: string; platform: string; action: 'new' | 'update' | 'quiet' | 'cancel' | 'sent'; people: { name: string; email: string }[] };
+
+/** Who gets (or got) an invite for each upcoming stream, and what the next Send does for it. */
+export async function previewRecipients(monthId: number) {
+  const [{ plan, sent }, hosts, brands] = await Promise.all([
+    previewInvites(monthId),
+    query('SELECT name, email FROM hosts WHERE email IS NOT NULL AND email <> \'\''),
+    query('SELECT name FROM brands'),
+  ]);
+  const nameOf = new Map(hosts.map(h => [String(h.email).toLowerCase(), String(h.name)]));
+  const brandName = new Map(brands.map(b => [String(b.name).toLowerCase(), String(b.name)]));
+  const PLAT: Record<string, string> = { tiktok: 'TikTok', shopee: 'Shopee', 'tiktok & shopee': 'TikTok & Shopee' };
+  const today = todaySG();
+  const row = (key: string, date: string, attendees: string[], action: RecipientRow['action']): RecipientRow => {
+    const [, start, brand, platform] = key.split('|');
+    return {
+      key, date, start: Number(start), brand: brandName.get(brand) ?? brand, platform: PLAT[platform] ?? platform, action,
+      people: attendees.map(e => ({ email: e, name: nameOf.get(e.toLowerCase()) ?? e })),
+    };
+  };
+  const busy = new Set<string>();
+  const out: RecipientRow[] = [];
+  plan.create.forEach(w => { out.push(row(w.key, w.date, w.attendees, 'new')); busy.add(w.key); });
+  plan.update.forEach(w => { out.push(row(w.key, w.date, w.attendees, w.notify ? 'update' : 'quiet')); busy.add(w.key); busy.add(w.fromKey); });
+  plan.cancel.forEach(c => { out.push(row(c.key, c.date, c.attendees || [], 'cancel')); busy.add(c.key); });
+  sent.filter(r => !busy.has(r.key) && r.date >= today).forEach(r => out.push(row(r.key, r.date, r.attendees, 'sent')));
+  return out.sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
 }
 
 /** Per stream key: 'sent' (invite up to date) or 'pending' (new or changed, not sent yet). */
