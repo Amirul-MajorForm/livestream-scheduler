@@ -48,8 +48,10 @@ async function wanted(monthId: number) {
         `Time: ${formatTime(s.start_min)}–${formatTime(s.end_min % 1440)}`,
         `Period: ${mega ? 'Mega' + (s.sale ? ' (' + s.sale + ')' : '') : 'BAU'}`,
         `Room: ${s.room || 'TBC'}`,
-        admin ? `MajorForm contact: ${admin}` : '',
-      ].filter(Boolean).join('\n') + '\n\nSent by the MajorForm livestream scheduler. If this time no longer works, tell the ops team.',
+        `Admin: ${admin || 'TBC'}`,
+      ].join('\n')
+        + '\n\nPlease arrive at least 15 minutes before the stream starts.'
+        + '\n\nSent by the MajorForm livestream scheduler. If this time no longer works, tell the ops team.',
       start: { dateTime: localDateTime(String(s.date).slice(0, 10), s.start_min), timeZone: TZ },
       end: { dateTime: localDateTime(String(s.date).slice(0, 10), s.end_min), timeZone: TZ },
       attendees: attendees.map(email => ({ email })),
