@@ -900,3 +900,29 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 
 .invites-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 14px;
   border: 1px solid var(--border); border-radius: var(--r-tile); background: var(--surface); }
+
+/* Admin welcome: today and the next two days */
+.upcoming { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; margin-bottom: 22px; align-items: start; }
+@media (max-width: 1000px) { .upcoming { grid-template-columns: 1fr; } }
+.upcoming .card { margin: 0; }
+.up-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.up-head h2 { margin: 0; font-size: 18px; }
+.up-head h2 .muted { font-weight: 500; font-size: 14px; }
+.up-day h3 { margin: 14px 0 0; font-size: 14px; }
+.up-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.up-list li { border-top: 1px solid var(--border); }
+.up-row { display: grid; grid-template-columns: 118px auto 1fr auto; grid-template-areas: 't b h p' '. m m s'; gap: 2px 10px; align-items: center; padding: 7px 4px; color: inherit; font-size: 13px; }
+.up-row:hover { background: var(--surface-hover); text-decoration: none; }
+.up-time { grid-area: t; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.up-row .brand-pill { grid-area: b; }
+.up-host { grid-area: h; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.up-row .platform-tag, .up-row > :nth-child(4) { grid-area: p; justify-self: end; }
+.up-meta { grid-area: m; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.up-row .badge { grid-area: s; justify-self: end; }
+.up-list li.done { opacity: .5; }
+.up-list li.live { background: color-mix(in srgb, var(--bad) 8%, transparent); }
+.live-dot { margin-left: 6px; font-size: 9.5px; font-weight: 800; color: #fff; background: var(--bad); padding: 1px 5px; border-radius: 4px; vertical-align: middle; letter-spacing: .05em; }
+.live-text { color: var(--bad); }
+.bad-text { color: var(--bad); font-style: normal; }
+.months-title { margin: 4px 0 2px; }
+@media (max-width: 640px) { .up-row { grid-template-columns: auto 1fr auto; grid-template-areas: 't t p' 'b h h' 'm m s'; } }

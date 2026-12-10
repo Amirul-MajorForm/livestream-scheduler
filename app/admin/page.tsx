@@ -3,6 +3,7 @@ import { query } from '@/lib/db';
 import { monthLabel } from '@/lib/data';
 import Flash from '@/components/Flash';
 import AvailabilityUpdates from '@/components/AvailabilityUpdates';
+import UpcomingStreams from '@/components/UpcomingStreams';
 import { createMonth } from './actions';
 import StartTourButton from '@/components/StartTourButton';
 import TypedGreeting from '@/components/TypedGreeting';
@@ -32,11 +33,14 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
       <div className="page-head">
         <div>
           <TypedGreeting data-tour="title" text={`Hi ${(user.name || '').split(' ')[0] || 'there'}!`} />
-          <p className="muted" style={{ margin: 0 }}><strong style={{ color: 'var(--text-primary)' }}>Months.</strong> Each month has its own sale dates, commitments, pre-planned streams and schedule versions.</p>
+          <p className="muted" style={{ margin: 0 }}>Here&rsquo;s what&rsquo;s streaming today and over the next two days.</p>
         </div>
       </div>
       <Flash sp={sp} />
       <AvailabilityUpdates returnTo="/admin" />
+      <UpcomingStreams />
+      <h2 className="months-title">Months</h2>
+      <p className="muted small" style={{ marginTop: 0 }}>Each month has its own sale dates, commitments, pre-planned streams and schedule versions.</p>
       <Guide hasMonths={months.length > 0} />
       <div className="table-wrap" data-tour="months-table">
         <table>
