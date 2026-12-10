@@ -40,3 +40,11 @@ export async function markScheduleSeen(f: FormData) {
   const view = String(f.get('view') || '');
   redirect(`/host?m=${monthId}&tab=schedule${view === 'calendar' ? '&view=calendar' : ''}`);
 }
+
+/** "Got it" on the notice listing changes ops made to the host's availability. */
+export async function markAvailabilityNoticeSeen(f: FormData) {
+  const user = await requireHost();
+  const monthId = Number(f.get('monthId'));
+  await query('UPDATE availability_changes SET host_seen_at = now() WHERE host_id = $1 AND month_id = $2 AND by_admin AND host_seen_at IS NULL', [user.hostId, monthId]);
+  redirect(`/host?m=${monthId}&tab=availability`);
+}

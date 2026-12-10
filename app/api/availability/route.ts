@@ -70,10 +70,11 @@ export async function PUT(req: Request) {
     const parts = [added.length && 'added ' + desc(added), removed.length && 'removed ' + desc(removed)].filter(Boolean).join('. ');
     const who = user.role === 'admin' ? `${user.email} (for ${host?.name})` : user.email;
     await logActivity(`/admin/months/${monthId}`, `Availability for ${host?.name}: ${parts}` + (conflicts.length ? `. Clashes with ${conflicts.length} stream(s).` : ''), who);
-    if (user.role !== 'admin') {
-      await query(`INSERT INTO availability_changes (month_id, host_id, by_email, added, removed, conflicts) VALUES ($1,$2,$3,$4,$5,$6)`,
-        [monthId, hostId, user.email, JSON.stringify(added), JSON.stringify(removed), JSON.stringify(conflicts)]);
-    }
+    // Host changes go to ops' "Availability updates" notice; ops changes go to the host's notice.
+    const byAdmin = user.role === 'admin';
+    await query(`INSERT INTO availability_changes (month_id, host_id, by_email, added, removed, conflicts, by_admin, seen_at, host_seen_at)
+      VALUES ($1,$2,$3,$4,$5,$6,$7, CASE WHEN $7 THEN now() END, CASE WHEN $7 THEN NULL ELSE now() END)`,
+      [monthId, hostId, user.email, JSON.stringify(added), JSON.stringify(removed), JSON.stringify(conflicts), byAdmin]);
   }
   return NextResponse.json({ ok: true, count: valid.length, submittedAt });
 }

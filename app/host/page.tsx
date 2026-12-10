@@ -7,7 +7,8 @@ import AppShell from '@/components/AppShell';
 import TypedGreeting from '@/components/TypedGreeting';
 import AvailabilityGrid from '@/components/AvailabilityGrid';
 import { hostAccess, closedForHosts } from '@/lib/availabilityAccess';
-import { requestAvailabilityChange, markScheduleSeen } from './actions';
+import { requestAvailabilityChange, markScheduleSeen, markAvailabilityNoticeSeen } from './actions';
+import { summariseDays } from '@/lib/availSummary';
 import { hostChanges } from '@/lib/hostChanges';
 import Flash from '@/components/Flash';
 import { fmtDate, fmtDateTime, fmtRange } from '@/lib/format';
@@ -158,6 +159,10 @@ export default async function HostHome({ searchParams }: { searchParams: Promise
     );
   } else {
     const access = await hostAccess(current, user.hostId);
+    // Changes the ops team made to this host's availability that they haven't acknowledged yet.
+    const opsChanges = await query(`SELECT c.*, COALESCE(NULLIF(u.name, ''), 'The ops team') AS who FROM availability_changes c
+      LEFT JOIN users u ON lower(u.email) = lower(c.by_email)
+      WHERE c.host_id = $1 AND c.month_id = $2 AND c.by_admin AND c.host_seen_at IS NULL ORDER BY c.at`, [user.hostId, current.id]);
     const [hourRows, saleDays, sub] = await Promise.all([
       query('SELECT date, hour FROM availability WHERE host_id = $1 AND date BETWEEN $2 AND $3', [user.hostId, start, end]),
       query('SELECT name, day FROM sale_days WHERE month_id = $1', [current.id]),
@@ -167,6 +172,27 @@ export default async function HostHome({ searchParams }: { searchParams: Promise
     const req = access.request;
     content = (
       <>
+      {opsChanges.length > 0 && (
+        <div className="notice info avail-updates host-avail-changes">
+          <form action={markAvailabilityNoticeSeen} className="au-head">
+            <strong>Changes to your availability</strong>
+            <span className="small">made by the ops team since you last checked. Your grid below already includes them.</span>
+            <input type="hidden" name="monthId" value={current.id} />
+            <button type="submit" className="small">Got it</button>
+          </form>
+          <ul>
+            {opsChanges.map(c => (
+              <li key={c.id}>
+                <span className="muted small">{fmtDateTime(c.at)} &middot; {c.who}</span>
+                <ul className="au-changes">
+                  {summariseDays(c.added).map((g, i) => <li key={'a' + i} className="au-add"><b>Added {g.hours}</b> <span className="au-days">on {g.days}</span></li>)}
+                  {summariseDays(c.removed).map((g, i) => <li key={'r' + i} className="au-rem"><b>Removed {g.hours}</b> <span className="au-days">on {g.days}</span></li>)}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {access.canEdit && !access.unlocked && access.cutoff && (
         <div className="notice info">You can change your availability for {monthLabel(current.year, current.month)} until <strong>{fmt(access.cutoff)}</strong>. After that, you&rsquo;ll need to ask the ops team.</div>
       )}
