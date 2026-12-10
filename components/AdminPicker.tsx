@@ -29,12 +29,17 @@ export default function AdminPicker({ runId, id, value, team, colors, save, labe
   const btn = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
   const colorOf = (n: string) => colors[n.toLowerCase()] || fallbackColor(n);
-  const options = [...new Set([...team, ...names])].sort((a, b) => a.localeCompare(b));
+  const options = [...new Set([...team, ...names])].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  const needle = draft.trim().toLowerCase();
+  const shown = options.filter(n => !needle || n.toLowerCase().includes(needle));
+  const canAdd = !!needle && !options.some(n => n.toLowerCase() === needle);
+  const search = useRef<HTMLInputElement>(null);
 
   useEffect(() => { setNames(value); }, [value.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!open) return;
+    setDraft(''); setTimeout(() => search.current?.focus(), 0);
     const close = (e: Event) => {
       if (e instanceof KeyboardEvent ? e.key === 'Escape' : !pop.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -76,9 +81,16 @@ export default function AdminPicker({ runId, id, value, team, colors, save, labe
       {error && <span className="badge bad small" style={{ marginLeft: 4 }}>{error}</span>}
       {open && (
         <div ref={pop} className="admin-pop" style={{ top: pos.top, left: pos.left }} role="dialog" aria-label={label}>
-          <div className="small muted" style={{ marginBottom: 6 }}>Tick everyone looking after this stream</div>
+          <input ref={search} autoFocus className="pick-search" value={draft} onChange={e => setDraft(e.target.value)} placeholder="Search or add a name…" aria-label="Search or add a name"
+            onKeyDown={e => {
+              if (e.key !== 'Enter') return;
+              e.preventDefault();
+              if (shown.length === 1 && !canAdd) toggle(shown[0]);
+              else if (canAdd) { commit([...names, draft.trim().replace(/\s+/g, ' ').slice(0, 40)]); setDraft(''); }
+            }} />
+          <div className="small muted" style={{ margin: '6px 0 4px' }}>Tick everyone looking after this stream</div>
           <ul>
-            {options.map(n => (
+            {shown.map(n => (
               <li key={n}>
                 <label>
                   <input type="checkbox" checked={names.includes(n)} onChange={() => toggle(n)} disabled={busy} />
@@ -86,17 +98,12 @@ export default function AdminPicker({ runId, id, value, team, colors, save, labe
                 </label>
               </li>
             ))}
-            {!options.length && <li className="small muted">No names yet: add one below.</li>}
+            {canAdd && (
+              <li><button type="button" className="pick-opt" disabled={busy}
+                onClick={() => { commit([...names, draft.trim().replace(/\s+/g, ' ').slice(0, 40)]); setDraft(''); }}>+ Add &ldquo;{draft.trim()}&rdquo;</button></li>
+            )}
+            {!shown.length && !canAdd && <li className="small muted">No names yet: type one above to add it.</li>}
           </ul>
-          <form className="admin-add" onSubmit={e => {
-            e.preventDefault(); e.stopPropagation();
-            const n = draft.trim().replace(/\s+/g, ' ').slice(0, 40);
-            if (n && !names.some(x => x.toLowerCase() === n.toLowerCase())) commit([...names, n]);
-            setDraft('');
-          }}>
-            <input value={draft} onChange={e => setDraft(e.target.value)} placeholder="Someone else…" aria-label="Add a name" />
-            <button type="submit" disabled={!draft.trim() || busy}>Add</button>
-          </form>
           <div className="row-actions" style={{ marginTop: 8, justifyContent: 'space-between' }}>
             {names.length > 0 ? <button type="button" className="link" onClick={() => commit([])} disabled={busy}>Clear</button> : <span />}
             <button type="button" className="primary" onClick={() => setOpen(false)}>Done</button>

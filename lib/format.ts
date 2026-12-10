@@ -54,3 +54,10 @@ export function parseTimeInput(v: FormDataEntryValue | null): number | null {
   if (m) return ((Number(m[1]) % (m[2] ? 12 : 24)) + (m[2] === 'PM' ? 12 : 0)) * 60;
   return null;
 }
+
+/** Length of a stream from its minutes: 120 -> "2h", 90 -> "1.5h", 100 -> "1h 40m". */
+export function fmtDuration(min: number) {
+  const m = Math.max(0, Math.round(min));
+  if (m % 30 === 0) return `${m / 60}h`;
+  return `${Math.floor(m / 60)}h ${m % 60}m`;
+}

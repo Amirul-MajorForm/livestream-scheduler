@@ -316,6 +316,57 @@ export async function setStreamAdmins(runId: number, id: number, names: string[]
   return { ok: true, admins: splitAdmins(value) };
 }
 
+/**
+ * One cell of the schedule table changed from its dropdown (host, brand, period, platform or room).
+ * Works on confirmed streams too (they stay confirmed, but must keep a host). Returns a result instead of reloading.
+ */
+export async function setStreamField(runId: number, id: number, field: string, value: string): Promise<{ ok: boolean; error?: string }> {
+  if (field === 'room') return setStreamRoom(runId, id, value);
+  const user = await requireAdmin();
+  const before = await streamRow(Number(id), Number(runId));
+  if (!before) return { ok: false, error: 'That stream is no longer in this version. Reload the page.' };
+  const v = String(value ?? '').trim();
+  const next: Record<string, unknown> = {};
+  if (field === 'host') {
+    if (!v) {
+      if (before.status === 'confirmed') return { ok: false, error: 'A confirmed stream needs a host' };
+      next.host_id = null; next.host_name = '';
+    } else {
+      const h = await one('SELECT id, name FROM hosts WHERE id = $1', [Number(v)]);
+      if (!h) return { ok: false, error: 'Unknown host' };
+      next.host_id = h.id; next.host_name = h.name;
+    }
+  } else if (field === 'brand') {
+    const b = await one('SELECT name FROM brands WHERE lower(name) = lower($1)', [v]);
+    if (!b) return { ok: false, error: 'Unknown brand' };
+    next.brand = b.name;
+  } else if (field === 'platform') {
+    if (!parsePlatforms(v)) return { ok: false, error: 'Platform must be TikTok, Shopee or TikTok & Shopee' };
+    next.platform = v;
+  } else if (field === 'period') {
+    const period = v.toUpperCase();
+    if (!['BAU', 'MEGA'].includes(period)) return { ok: false, error: 'Period must be BAU or MEGA' };
+    next.period = period;
+    // A Mega stream takes the sale running on its date, if there is one.
+    const sale = period === 'MEGA'
+      ? await one('SELECT name FROM sale_days WHERE month_id = $1 AND day = $2', [before.month_id, Number(String(before.date).slice(8, 10))])
+      : null;
+    next.sale = period === 'MEGA' ? (before.sale || sale?.name || '') : '';
+  } else return { ok: false, error: 'Unknown field' };
+
+  const after = { ...before, ...next };
+  const desc = describeChange(before, after as typeof before);
+  if (desc === 'no changes') return { ok: true };
+  const cols = Object.keys(next);
+  await query(`UPDATE scheduled_streams SET ${cols.map((c, i) => `${c} = $${i + 3}`).join(', ')}, edited = TRUE WHERE id = $1 AND run_id = $2`,
+    [id, runId, ...cols.map(c => next[c])]);
+  await rekey(before.month_id, streamKey(before), streamKey(after as typeof before));
+  await logStream(before.month_id, streamKey(after as typeof before), Number(runId), 'Edited', desc, user.email);
+  await logActivity(`/admin/runs/${runId}`, `${streamLabel(before)}: ${desc}`, user.email);
+  revalidatePath(`/admin/runs/${runId}`);
+  return { ok: true };
+}
+
 /** Changes a stream's room from the schedule table. Returns a result instead of reloading. */
 export async function setStreamRoom(runId: number, id: number, room: string): Promise<{ ok: boolean; error?: string }> {
   const user = await requireAdmin();

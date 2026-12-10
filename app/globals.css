@@ -751,9 +751,9 @@ td .down { color: var(--bad); font-weight: 600; }
 /* Column widths: --cN set by dragging (ColumnWidths); the first four have tight defaults and are frozen. */
 .freeze4 tr:not(.comment-row) > :nth-child(-n+4) { position: sticky; z-index: 2; background: var(--surface); overflow: hidden; text-overflow: ellipsis; }
 .freeze4 tr:not(.comment-row) > :nth-child(1) { width: var(--c1, 114px); min-width: var(--c1, 114px); max-width: var(--c1, 114px); left: var(--l1, 0px); }
-.freeze4 tr:not(.comment-row) > :nth-child(2) { width: var(--c2, 94px); min-width: var(--c2, 94px); max-width: var(--c2, 94px); left: var(--l2, 0px); }
+.freeze4 tr:not(.comment-row) > :nth-child(2) { width: var(--c2, 128px); min-width: var(--c2, 128px); max-width: var(--c2, 128px); left: var(--l2, 0px); }
 .freeze4 tr:not(.comment-row) > :nth-child(3) { width: var(--c3, 112px); min-width: var(--c3, 112px); max-width: var(--c3, 112px); left: var(--l3, 0px); }
-.freeze4 tr:not(.comment-row) > :nth-child(4) { width: var(--c4, 124px); min-width: var(--c4, 124px); max-width: var(--c4, 124px); left: var(--l4, 0px); }
+.freeze4 tr:not(.comment-row) > :nth-child(4) { width: var(--c4, 146px); min-width: var(--c4, 146px); max-width: var(--c4, 146px); left: var(--l4, 0px); }
 .freeze4 tr:not(.comment-row) > :nth-child(5) { min-width: var(--c5, 0); max-width: var(--c5, none); overflow: hidden; text-overflow: ellipsis; }
 .freeze4 tr:not(.comment-row) > :nth-child(6) { min-width: var(--c6, 0); max-width: var(--c6, none); overflow: hidden; text-overflow: ellipsis; }
 .freeze4 tr:not(.comment-row) > :nth-child(7) { min-width: var(--c7, 0); max-width: var(--c7, none); overflow: hidden; text-overflow: ellipsis; }
@@ -765,7 +765,7 @@ td .down { color: var(--bad); font-weight: 600; }
 .freeze4 tr:not(.comment-row) > :nth-child(13) { min-width: var(--c13, 0); max-width: var(--c13, none); overflow: hidden; text-overflow: ellipsis; }
 .freeze4 tr:not(.comment-row) > :nth-child(4) { box-shadow: inset -1px 0 0 var(--border-strong); }
 .freeze4 thead tr:not(.comment-row) > th:nth-child(-n+4) { z-index: 6; background: var(--surface-alt); }
-.freeze4 { --l2: 114px; --l3: 208px; --l4: 320px; }
+.freeze4 { --l2: 114px; --l3: 242px; --l4: 354px; }
 .freeze4 tbody tr.row-confirmed:not(.comment-row) > td:nth-child(-n+4) { background: linear-gradient(color-mix(in srgb, var(--good-bg) 45%, transparent), color-mix(in srgb, var(--good-bg) 45%, transparent)), var(--surface); }
 .freeze4 tbody tr:not(.comment-row):hover > td:nth-child(-n+4) { background: var(--surface-hover); }
 .freeze4 tbody tr.row-editing > td:nth-child(-n+4) { background: var(--accent-light); }
@@ -953,3 +953,21 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .inv-tag { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
 .inv-tag.sent { background: var(--good-bg); color: var(--good); }
 .inv-tag.pending { background: var(--warn-bg, #fff4d6); color: var(--warn, #9a6700); }
+
+/* Searchable pickers in the schedule table (host, brand, period, platform, room, admin) */
+.pick-cell { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px; border: 1px solid transparent; border-radius: var(--r-pill);
+  background: transparent; cursor: pointer; font: inherit; color: var(--text-primary); max-width: 100%; white-space: nowrap; }
+.pick-cell:hover, .pick-cell[aria-expanded="true"] { border-color: var(--border-strong); }
+.pick-cell.busy { opacity: .6; }
+.pick-cell .caret { font-size: 10px; color: var(--text-muted); padding: 0 2px; }
+.pick-cell.empty .pick-empty { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: var(--r-pill); background: var(--bad-bg); color: var(--bad); }
+.pick-search { width: 100%; box-sizing: border-box; font-size: 13px; padding: 5px 8px; margin-bottom: 6px; }
+.pick-pop ul { max-height: 240px; }
+.pick-opt { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; text-align: left; padding: 5px 6px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--text-primary); font: inherit; font-size: 13px; cursor: pointer; }
+.pick-opt.hi, .pick-opt:hover { background: var(--surface-alt); }
+.pick-opt.on { font-weight: 700; }
+.pick-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.pick-check { margin-left: auto; color: var(--accent); }
+.dur { font-size: 11px; color: var(--text-muted); margin-left: 4px; }
+.live-dur { font-size: 12px; color: var(--text-secondary); white-space: nowrap; } .live-dur.bad { color: var(--bad); } .live-dur-field { justify-content: flex-end; align-self: end; padding-bottom: 6px; }

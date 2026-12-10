@@ -14,15 +14,16 @@ import FlagLegend, { FLAG_HELP, SHORT_TAG } from '@/components/FlagLegend';
 import { findIssues } from '@/lib/issues';
 import { getRules } from '@/lib/settings';
 import { brandStats, brandHours, SESSION_HOURS } from '@/lib/brandStats';
-import { publishRun, unpublishMonth, deleteRun, renameRun, duplicateRun, updateStream, deleteStream, addStream, setStreamStatus, setManyStatus, addStreamComment, setStreamAdmins, setStreamRoom, bulkEditStreams } from '../../actions';
+import { publishRun, unpublishMonth, deleteRun, renameRun, duplicateRun, updateStream, deleteStream, addStream, setStreamStatus, setManyStatus, addStreamComment, setStreamAdmins, setStreamRoom, setStreamField, bulkEditStreams } from '../../actions';
 import FilterForm from '@/components/FilterForm';
 import BulkStreamBar from '@/components/BulkStreamBar';
 import InvitesBar from '@/components/InvitesBar';
+import PickCell from '@/components/PickCell';
+import LiveDuration from '@/components/LiveDuration';
 import { inviteStatus } from '@/lib/hostInvites';
 import { gcalConfigured } from '@/lib/googleCalendar';
 import NoCommitments from '@/components/NoCommitments';
 import { SelectAllBox } from '@/components/BulkSelect';
-import RoomSelect from '@/components/RoomSelect';
 import { ROOM_EDIT_FROM } from '@/lib/rooms';
 import AdminPicker from '@/components/AdminPicker';
 import ScrollKeeper from '@/components/ScrollKeeper';
@@ -33,6 +34,7 @@ import { loadBrandColors } from '@/lib/brandPalette';
 import BrandPill from '@/components/BrandPill';
 import { requireAdmin } from '@/lib/auth';
 import { streamKey, canSetStatus } from '@/lib/streamLog';
+import { fmtDuration } from '@/lib/format';
 
 type SP = { view?: string; host?: string; brand?: string; show?: string; pe?: string; pl?: string; rm?: string; st?: string; adm?: string; edit?: string; c?: string; sort?: string; dir?: string; ok?: string; bad?: string; t?: string };
 const PLATFORMS = ['TikTok', 'Shopee', 'TikTok & Shopee'];
@@ -77,6 +79,11 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   const roomNames = [...new Set([...rooms.map(r => String(r.name).toLowerCase()),
     ...streams.map(x => String(x.room).toLowerCase()).filter(Boolean).sort()])];
   const roomColor = new Map(roomNames.map((r, i) => [r, BRAND_PALETTE[(i + 5) % BRAND_PALETTE.length].edge]));
+  // Options for the searchable dropdowns in the list (sorted A–Z in the picker).
+  const hostOptions = (x: any) => hosts.filter(h => h.active || h.id === x.host_id).map(h => ({ value: String(h.id), label: String(h.name) }));
+  const brandOptions = (cur: string) => [...new Set([...brands.map(b => String(b.name)), cur])].filter(Boolean).map(b => ({ value: b, label: b, color: brandEdge[b] }));
+  const roomOptions = (cur: string | null) => [...new Set([...rooms.map(r => String(r.name)), ...(cur ? [cur] : [])])]
+    .map(r => ({ value: r, label: r, color: roomColor.get(r.toLowerCase()) }));
   const adminColor = new Map(team.map((n, i) => [n.toLowerCase(), BRAND_PALETTE[i % BRAND_PALETTE.length].edge]));
   const adminFor = (x: any) => adminOf.get(streamKey(x)) || '';
   const adminsFor = (x: any) => splitAdmins(adminFor(x));
@@ -404,18 +411,27 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                   <Fragment key={s.id}>
                   <tr id={'s' + s.id} className={sp.edit === String(s.id) ? 'row-editing' : s.status === 'confirmed' ? 'row-confirmed' : undefined}>
                     <td className="nw"><input key={'cb' + s.id + (sp.t || '')} type="checkbox" name="ids" value={s.id} form="bulk-streams" className="row-cb" aria-label={`Tick ${s.brand} ${fmtDate(s.date)}`} />{fmtDate(s.date)}</td>
-                    <td className="nw">{fmtRange(s.start_min, s.end_min)}</td>
-                    <td className="nw">{s.host_name || <span className="badge bad tip" tabIndex={0} data-tip={'No host:\n' + (issues.get(s.id)?.find(i => i.tag === 'No host')?.detail || FLAG_HELP['No host'])}>No host</span>}</td>
-                    <td className="nw"><BrandPill brand={s.brand} color={brandEdge[s.brand]} /></td>
-                    <td className="nw">
-                      <span className={'badge ' + (s.period === 'MEGA' ? 'mega' : '')}>{s.period}</span>
-                      {s.period === 'MEGA' && <span className="small muted"> {s.sale}</span>}
+                    <td className="nw">{fmtRange(s.start_min, s.end_min)} <span className="dur" data-tip={'Duration:\nWorked out from the start and end time. Hours everywhere (KPIs, brand tiles, earnings) use this.'}>{fmtDuration(s.end_min - s.start_min)}</span></td>
+                    <td className="nw" data-tip={s.host_name ? undefined : 'No host:\n' + (issues.get(s.id)?.find(i => i.tag === 'No host')?.detail || FLAG_HELP['No host'])}>
+                      <PickCell runId={run.id} id={s.id} field="host" kind="text" value={s.host_id ? String(s.host_id) : ''} emptyLabel="No host"
+                        options={hostOptions(s)} save={setStreamField} label={`Host for ${s.brand} ${fmtDate(s.date)}`} />
                     </td>
-                    <td className="nw">{s.platform}</td>
+                    <td className="nw">
+                      <PickCell runId={run.id} id={s.id} field="brand" kind="pill" value={s.brand} save={setStreamField} label={`Brand for ${fmtDate(s.date)} ${fmtRange(s.start_min, s.end_min)}`}
+                        options={brandOptions(s.brand)} />
+                    </td>
+                    <td className="nw">
+                      <PickCell runId={run.id} id={s.id} field="period" kind="badge" value={s.period} extra={s.period === 'MEGA' ? s.sale : undefined}
+                        options={[{ value: 'BAU', label: 'BAU' }, { value: 'MEGA', label: 'MEGA' }]} save={setStreamField} label={`Period for ${s.brand} ${fmtDate(s.date)}`} />
+                    </td>
+                    <td className="nw">
+                      <PickCell runId={run.id} id={s.id} field="platform" kind="text" value={s.platform}
+                        options={PLATFORMS.map(p => ({ value: p, label: p }))} save={setStreamField} label={`Platform for ${s.brand} ${fmtDate(s.date)}`} />
+                    </td>
                     <td className="nw">
                       {s.date >= ROOM_EDIT_FROM
-                        ? <RoomSelect runId={run.id} id={s.id} value={s.room || ''} rooms={rooms.map(r => String(r.name))} colors={Object.fromEntries(roomColor)}
-                            save={setStreamRoom} label={`Room for ${s.brand} ${fmtDate(s.date)}`} />
+                        ? <PickCell runId={run.id} id={s.id} field="room" kind="pill" value={s.room || ''} emptyLabel="No room"
+                            options={roomOptions(s.room)} save={setStreamField} label={`Room for ${s.brand} ${fmtDate(s.date)}`} />
                         : s.room ? <span className="room-pill" style={{ '--bc': roomColor.get(String(s.room).toLowerCase()) || 'var(--neutral)' } as React.CSSProperties}>{s.room}</span>
                         : <span className="badge bad tip" tabIndex={0} data-tip={'No room:\n' + FLAG_HELP['No room']}>No room</span>}
                     </td>
@@ -495,6 +511,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                             <label className="field">End
                               <input name="end" className="hhmm" defaultValue={formatTime(s.end_min % 1440)} title="End, 24-hour clock (e.g. 22:00; 00:00 = midnight)" pattern="[0-2]?[0-9]:[0-5][0-9]" required />
                             </label>
+                            <span className="field live-dur-field"><LiveDuration /></span>
                             <label className="field">Host
                               <select name="hostId" defaultValue={s.host_id ?? ''}>
                                 <option value="">No host</option>
@@ -570,6 +587,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
               <label className="field">Date<input type="date" name="date" min={start} max={end} defaultValue={start} required /></label>
               <label className="field">Start<input type="time" name="start" step={900} defaultValue="20:00" required /></label>
               <label className="field">End<input type="time" name="end" step={900} defaultValue="22:00" required /></label>
+              <span className="field live-dur-field"><LiveDuration /></span>
               <label className="field">Brand<select name="brand" required>{brands.map(b => <option key={b.name}>{b.name}</option>)}</select></label>
               <label className="field">Platform<select name="platform">{PLATFORMS.map(p => <option key={p}>{p}</option>)}</select></label>
               <label className="field">Period<select name="period"><option>BAU</option><option>MEGA</option></select></label>
