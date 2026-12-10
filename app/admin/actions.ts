@@ -1013,3 +1013,24 @@ export async function copyCommitments(f: FormData) {
   back(ret, `Copied ${copied} commitment${copied === 1 ? '' : 's'} from ${monthLabel(src.year, src.month)} to ${monthLabel(dst.year, dst.month)}`
     + (salesCopied ? ' with its sale days: check the sale dates.' : '. Check the session counts and that the Mega lines name this month’s sales.'));
 }
+
+/** Bulk bar on the published version: send calendar invites for the ticked streams only. */
+export async function sendCalendarInvitesFor(f: FormData) {
+  await requireAdmin();
+  const runId = Number(n(f, 'runId'));
+  const to = returnPath(f, runId);
+  const ids = f.getAll('ids').map(Number).filter(Number.isInteger);
+  if (!ids.length) back(to, 'Tick the streams to send invites for first', 'bad');
+  const run = await one('SELECT r.month_id, m.published_run_id FROM schedule_runs r JOIN months m ON m.id = r.month_id WHERE r.id = $1', [runId]);
+  if (!run || run.published_run_id !== runId) back(to, 'Invites are sent from the published version only', 'bad');
+  const rows = await query('SELECT * FROM scheduled_streams WHERE run_id = $1 AND id = ANY($2::int[])', [runId, ids]);
+  const { sendInvites } = await import('@/lib/hostInvites');
+  let r: Awaited<ReturnType<typeof sendInvites>>;
+  try { r = await sendInvites(run!.month_id, new Set(rows.map(x => streamKey(x)))); } catch (e) { back(to, (e as Error).message, 'bad'); }
+  const done = r!.created + r!.updated;
+  const msg = [r!.created && `${r!.created} invite${r!.created === 1 ? '' : 's'} sent`, r!.updated && `${r!.updated} updated`].filter(Boolean).join(', ') || 'Nothing to send';
+  const skipped = ids.length - done - r!.errors.length;
+  const note = skipped > 0 ? ` ${skipped} ticked stream${skipped === 1 ? ' was' : 's were'} skipped: already sent, not confirmed, in the past, or the host has no calendar email.` : '';
+  if (r!.errors.length) back(to, `${msg}. ${r!.errors.length} failed (try again): ${r!.errors[0]}`, 'bad');
+  back(to, `Calendar invites: ${msg}.${note}`);
+}

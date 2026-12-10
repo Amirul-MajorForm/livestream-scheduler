@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useCount } from './BulkSelect';
+import { sendCalendarInvitesFor } from '@/app/admin/actions';
 
 /**
  * Floating bar for bulk edits on the schedule table: appears once rows are ticked. The row
@@ -11,9 +12,11 @@ type Opts = {
   canStatus: boolean; rooms: string[]; team: string[];
   hosts: { id: number; name: string; active: boolean }[]; brands: string[]; sales: string[]; platforms: string[];
   minDate: string; maxDate: string;
+  /** Published version with Google Calendar set up: offer sending invites for the ticked rows. */
+  invites?: boolean;
 };
 
-export default function BulkStreamBar({ canStatus, rooms, team, hosts, brands, sales, platforms, minDate, maxDate }: Opts) {
+export default function BulkStreamBar({ canStatus, rooms, team, hosts, brands, sales, platforms, minDate, maxDate, invites }: Opts) {
   const { checked } = useCount('bulk-streams');
   const [more, setMore] = useState(false);
   const untick = () => {
@@ -78,6 +81,11 @@ export default function BulkStreamBar({ canStatus, rooms, team, hosts, brands, s
       <button type="submit" form="bulk-streams" className="primary">Apply</button>
       <button type="submit" form="bulk-streams" name="op" value="remove" className="link danger"
         onClick={e => { if (!confirm(`Remove ${checked} ticked stream(s) from this version? Confirmed ones are kept.`)) e.preventDefault(); }}>Remove</button>
+      {invites && (
+        <button type="submit" form="bulk-streams" formAction={sendCalendarInvitesFor} className="bulk-invite"
+          title="Send Google Calendar invites (or updates) for the ticked confirmed streams only"
+          onClick={e => { if (!confirm(`Send calendar invites for the ${checked} ticked stream(s)? Only confirmed, upcoming streams whose host has a calendar email are sent.`)) e.preventDefault(); }}>Send invites</button>
+      )}
       <button type="button" className="link" onClick={untick}>Untick all</button>
     </div>
   );

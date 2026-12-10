@@ -53,6 +53,9 @@ This needs a **Google Workspace super admin** for majorform.co (about 15–30 mi
 2. Open the month's **published** schedule version. The **Host calendar invites** bar shows how many
    invites, updates and cancellations are waiting. Press **Send invites**.
 3. After confirming or changing streams later, press **Send invites** again: only what changed is sent.
+4. To send only some streams: tick their rows and press **Send invites** in the bulk bar. Only those
+   are sent (new or changed ones); the rest stay waiting. Each confirmed upcoming row shows
+   **Invited** or **Invite to send**.
 
 Notes
 - Only confirmed streams from today onwards get invites; past streams are left alone.

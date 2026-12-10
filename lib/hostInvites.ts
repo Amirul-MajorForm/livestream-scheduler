@@ -70,9 +70,30 @@ export async function previewInvites(monthId: number) {
   return { configured: gcalConfigured(), plan, noEmail, total: list.length };
 }
 
-/** Sends what changed to Google; each step is saved as it goes, so a failure part-way can simply be re-run. */
-export async function sendInvites(monthId: number) {
+/** Per stream key: 'sent' (invite up to date) or 'pending' (new or changed, not sent yet). */
+export async function inviteStatus(monthId: number) {
+  const [{ configured, plan }, sent] = await Promise.all([
+    previewInvites(monthId),
+    query('SELECT stream_key FROM calendar_invites WHERE month_id = $1', [monthId]),
+  ]);
+  const out = new Map<string, 'sent' | 'pending'>();
+  if (!configured) return out;
+  sent.forEach(r => out.set(r.stream_key, 'sent'));
+  [...plan.create, ...plan.update].forEach(w => out.set(w.key, 'pending'));
+  return out;
+}
+
+/**
+ * Sends what changed to Google; each step is saved as it goes, so a failure part-way can simply be re-run.
+ * With onlyKeys, sends just the new and changed invites for those streams (no cancellations).
+ */
+export async function sendInvites(monthId: number, onlyKeys?: Set<string>) {
   const { plan } = await previewInvites(monthId);
+  if (onlyKeys) {
+    plan.create = plan.create.filter(w => onlyKeys.has(w.key));
+    plan.update = plan.update.filter(w => onlyKeys.has(w.key));
+    plan.cancel = [];
+  }
   const done = { created: 0, updated: 0, cancelled: 0 }, errors: string[] = [];
   for (const w of plan.create) {
     try {

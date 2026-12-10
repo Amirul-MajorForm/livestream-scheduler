@@ -18,6 +18,8 @@ import { publishRun, unpublishMonth, deleteRun, renameRun, duplicateRun, updateS
 import FilterForm from '@/components/FilterForm';
 import BulkStreamBar from '@/components/BulkStreamBar';
 import InvitesBar from '@/components/InvitesBar';
+import { inviteStatus } from '@/lib/hostInvites';
+import { gcalConfigured } from '@/lib/googleCalendar';
 import NoCommitments from '@/components/NoCommitments';
 import { SelectAllBox } from '@/components/BulkSelect';
 import RoomSelect from '@/components/RoomSelect';
@@ -53,6 +55,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
     query('SELECT p.host_id, lower(b.name) AS brand, p.level FROM host_brand_prefs p JOIN brands b ON b.id = p.brand_id'),
   ]);
   const published = m.published_run_id === run.id;
+  const invited = published ? await inviteStatus(m.id) : new Map<string, 'sent' | 'pending'>();
 
   // Comments and change history for this month's streams (kept with the stream across versions).
   const user = await requireAdmin();
@@ -375,7 +378,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
           <BulkStreamBar canStatus={canStatus} rooms={rooms.map(r => String(r.name))} team={team}
             hosts={hosts.map(h => ({ id: Number(h.id), name: String(h.name), active: !!h.active }))}
             brands={brands.map(b => String(b.name))} sales={[...new Set(sales.map(x => String(x.name)))]} platforms={PLATFORMS}
-            minDate={start} maxDate={end} />
+            minDate={start} maxDate={end} invites={published && gcalConfigured()} />
           <p className="small muted" style={{ margin: '0 0 6px' }}>Tick rows (or the box by Date for all shown) to change any column in bulk (More fields for period, host, brand, time and so on). Drag a heading&rsquo;s edge to resize a column; double-click to reset.</p>
           <div className="table-wrap sticky-matrix run-scroll" data-tour="run-table">
             <table className="compact one-line freeze4" data-colkey="run-list" data-frozen="4">
@@ -456,7 +459,9 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                     </td>
                     <td className="nw">
                       {s.status === 'confirmed' ? (
-                        <span className="small muted" data-tip={'Locked:\nConfirmed streams can\u2019t be edited or removed. Set the status back to Tentative first.'}>Locked</span>
+<>                        <span className="small muted" data-tip={'Locked:\nConfirmed streams can\u2019t be edited or removed. Set the status back to Tentative first.'}>Locked</span>
+                        {invited.get(streamKey(s)) === 'sent' && <span className="inv-tag sent" data-tip={'Calendar invite sent and up to date.'}>Invited</span>}
+                        {invited.get(streamKey(s)) === 'pending' && <span className="inv-tag pending" data-tip={'Calendar invite not sent yet, or changed since it was sent. Tick it and press Send invites, or use Send invites above for all.'}>Invite to send</span>}</>
                       ) : (
                         <span className="row-actions">
                           <Link href={qs({ edit: String(s.id) }) + `#s${s.id}`}>Edit</Link>
