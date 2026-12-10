@@ -932,3 +932,18 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .avail-updates ul.au-changes li { margin: 2px 0; font-size: 12.5px; }
 .avail-updates ul.au-changes li::marker { color: currentColor; }
 .avail-updates ul.au-changes .au-days { color: var(--text-secondary); font-weight: 400; }
+
+/* Settings: cards never grow wider than their grid column; rooms stack in two lines. */
+.grid2 > * { min-width: 0; }
+.room-list { list-style: none; margin: 0; padding: 0; }
+.room-list li { padding: 10px 0; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.room-list li:first-child { border-top: 1px solid var(--border); }
+.room-list .room-rename { display: flex; gap: 8px; align-items: center; }
+.room-list .room-rename input[name=name] { flex: 1; min-width: 0; }
+.room-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.room-controls form.inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.room-order { display: inline-flex; align-items: center; gap: 6px; }
+.room-order input { width: 56px; }
+.grid2 .card table td form.inline { flex-wrap: wrap; }
+.grid2 .card table td form.inline input[name=name] { min-width: 0; flex: 1; }
+.grid2 .card table td { vertical-align: middle; }

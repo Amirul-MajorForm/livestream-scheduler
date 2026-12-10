@@ -62,40 +62,33 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             Edit a name and click Rename to change it everywhere (all months, versions, pre-planned streams and hosts&rsquo; rooms).
             The order is the scheduler&rsquo;s room preference. &ldquo;Last resort&rdquo; rooms are used only when others are full; &ldquo;unavailable&rdquo; rooms are never used.
           </p>
-          <table>
-            <thead><tr><th>Room</th><th>Status &middot; order</th><th /></tr></thead>
-            <tbody>
-              {rooms.map(r => (
-                <tr key={r.id}>
-                  <td>
-                    <form action={renameRoom} className="inline room-rename">
-                      <input type="hidden" name="id" value={r.id} />
-                      <input name="name" defaultValue={r.name} aria-label={`Name of ${r.name}`} required maxLength={60} />
-                      <button type="submit" className="link">Rename</button>
-                    </form>
-                  </td>
-                  <td>
-                    <form action={updateRoom} className="inline">
-                      <input type="hidden" name="id" value={r.id} />
-                      <select name="status" defaultValue={r.status} aria-label="Status">
-                        <option value="available">Available</option>
-                        <option value="last resort">Last resort</option>
-                        <option value="unavailable">Unavailable</option>
-                      </select>
-                      <input name="sort_order" type="number" defaultValue={r.sort_order} style={{ width: 60 }} aria-label="Order" />
-                      <button type="submit">Save</button>
-                    </form>
-                  </td>
-                  <td>
-                    <form action={deleteRoom}>
-                      <input type="hidden" name="id" value={r.id} />
-                      <ConfirmButton className="link danger" message={`Delete ${r.name}?`}>Delete</ConfirmButton>
-                    </form>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ul className="room-list">
+            {rooms.map(r => (
+              <li key={r.id}>
+                <form action={renameRoom} className="inline room-rename">
+                  <input type="hidden" name="id" value={r.id} />
+                  <input name="name" defaultValue={r.name} aria-label={`Name of ${r.name}`} required maxLength={60} />
+                  <button type="submit" className="link">Rename</button>
+                </form>
+                <div className="room-controls">
+                  <form action={updateRoom} className="inline">
+                    <input type="hidden" name="id" value={r.id} />
+                    <select name="status" defaultValue={r.status} aria-label="Status">
+                      <option value="available">Available</option>
+                      <option value="last resort">Last resort</option>
+                      <option value="unavailable">Unavailable</option>
+                    </select>
+                    <label className="small muted room-order">Order <input name="sort_order" type="number" defaultValue={r.sort_order} aria-label="Order" /></label>
+                    <button type="submit">Save</button>
+                  </form>
+                  <form action={deleteRoom}>
+                    <input type="hidden" name="id" value={r.id} />
+                    <ConfirmButton className="link danger" message={`Delete ${r.name}?`}>Delete</ConfirmButton>
+                  </form>
+                </div>
+              </li>
+            ))}
+          </ul>
           <form action={addRoom} className="inline" style={{ marginTop: 12 }}>
             <input name="name" placeholder="New room" required /><button type="submit">Add room</button>
           </form>
