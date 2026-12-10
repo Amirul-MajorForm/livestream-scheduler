@@ -87,8 +87,9 @@ export async function inviteStatus(monthId: number) {
  * Sends what changed to Google; each step is saved as it goes, so a failure part-way can simply be re-run.
  * With onlyKeys, sends just the new and changed invites for those streams (no cancellations).
  */
-export async function sendInvites(monthId: number, onlyKeys?: Set<string>) {
+export async function sendInvites(monthId: number, onlyKeys?: Set<string>, cancelOnly = false) {
   const { plan } = await previewInvites(monthId);
+  if (cancelOnly) { plan.create = []; plan.update = []; }
   if (onlyKeys) {
     plan.create = plan.create.filter(w => onlyKeys.has(w.key));
     plan.update = plan.update.filter(w => onlyKeys.has(w.key));
@@ -127,4 +128,14 @@ export async function sendInvites(monthId: number, onlyKeys?: Set<string>) {
     } catch (e) { errors.push(`${c.key}: ${(e as Error).message}`); }
   }
   return { ...done, errors };
+}
+
+/**
+ * Right after a stream is unconfirmed (or a different version is published): cancel the invites of
+ * streams that are no longer in the published schedule, so hosts hear at once. Nothing else is sent.
+ * Returns null when calendar invites aren't set up.
+ */
+export async function cancelRemovedInvites(monthId: number) {
+  if (!gcalConfigured()) return null;
+  return sendInvites(monthId, undefined, true);
 }

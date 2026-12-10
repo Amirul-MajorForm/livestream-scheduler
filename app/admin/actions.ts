@@ -193,7 +193,9 @@ export async function publishRun(f: FormData) {
   await requireAdmin();
   const run = await one('SELECT id, month_id FROM schedule_runs WHERE id = $1', [n(f, 'runId')]);
   await query('UPDATE months SET published_run_id = $2 WHERE id = $1', [run!.month_id, run!.id]);
-  back(`/admin/runs/${run!.id}`, 'Published. Hosts can now see their streams from this version.');
+  // Streams that aren't in the new version: cancel their invites now (moved ones keep theirs).
+  const cancelled = await cancelDroppedInvites(run!.id);
+  back(`/admin/runs/${run!.id}`, 'Published. Hosts can now see their streams from this version.' + cancelled);
 }
 
 export async function unpublishMonth(f: FormData) {
@@ -362,6 +364,21 @@ function returnPath(f: FormData, runId: number | null) {
   return r.startsWith(`/admin/runs/${runId}`) ? r : `/admin/runs/${runId}`;
 }
 
+/** After a stream leaves the published schedule: cancel its calendar invite now. Returns a note for the message. */
+async function cancelDroppedInvites(runId: number | null): Promise<string> {
+  try {
+    const m = await one('SELECT id FROM months WHERE published_run_id = $1', [runId]);
+    if (!m) return '';
+    const { cancelRemovedInvites } = await import('@/lib/hostInvites');
+    const r = await cancelRemovedInvites(m.id);
+    if (!r) return '';
+    const note = r.cancelled ? ` Calendar invite${r.cancelled === 1 ? '' : 's'} cancelled for ${r.cancelled} stream${r.cancelled === 1 ? '' : 's'}.` : '';
+    return note + (r.errors.length ? ' A calendar invite could not be cancelled: press Send invites to retry.' : '');
+  } catch {
+    return ' A calendar invite could not be cancelled: press Send invites to retry.';
+  }
+}
+
 export async function setStreamStatus(f: FormData) {
   const user = await requireAdmin();
   const runId = n(f, 'runId'), status = s(f, 'status');
@@ -373,9 +390,10 @@ export async function setStreamStatus(f: FormData) {
     [n(f, 'id'), runId, status]);
   if (row && row.status !== status) await logStream(row.month_id, streamKey(row), runId, 'Status', `${row.status} → ${status}`, user.email);
   const live = !!(await one('SELECT 1 FROM months WHERE published_run_id = $1', [runId]));
+  const cancelled = status === 'tentative' ? await cancelDroppedInvites(runId) : '';
   back(returnPath(f, runId) + `#s${n(f, 'id')}`, status === 'confirmed'
     ? 'Confirmed and locked. ' + (live ? 'The host sees it as confirmed.' : 'Hosts will see it once you publish this version.')
-    : 'Set back to tentative. You can edit it again.');
+    : 'Set back to tentative. You can edit it again.' + cancelled);
 }
 
 /** Confirms (or un-confirms) every stream id posted, e.g. all streams currently shown in the list. Streams without a host are skipped. */
@@ -391,8 +409,9 @@ export async function setManyStatus(f: FormData) {
     RETURNING s.date, s.start_min, s.brand, s.platform, r.month_id`, [runId, ids, status]);
   for (const r of rows) await logStream(r.month_id, streamKey(r as never), runId, 'Status', `${status === 'confirmed' ? 'tentative' : 'confirmed'} → ${status} (bulk)`, user.email);
   const live = !!(await one('SELECT 1 FROM months WHERE published_run_id = $1', [runId]));
+  const cancelled = status === 'tentative' ? await cancelDroppedInvites(runId) : '';
   back(returnPath(f, runId), `${rows.length} stream${rows.length === 1 ? '' : 's'} ${status === 'confirmed' ? 'confirmed' : 'set back to tentative'}.` +
-    (status === 'confirmed' && !live ? ' Hosts will see them once you publish this version.' : ''));
+    (status === 'confirmed' && !live ? ' Hosts will see them once you publish this version.' : '') + cancelled);
 }
 
 /**
@@ -501,7 +520,8 @@ export async function bulkEditStreams(f: FormData) {
     }
   }
   if (!done.length && !skipped.length) back(to, 'Choose what to change for the ticked rows', 'bad');
-  back(to, `${rows.length} ticked: ` + (done.join(', ') || 'nothing changed') + (skipped.length ? '. ' + skipped.join('; ') : '') + '.', done.length ? 'ok' : 'bad');
+  const cancelled = status === 'tentative' ? await cancelDroppedInvites(runId) : '';
+  back(to, `${rows.length} ticked: ` + (done.join(', ') || 'nothing changed') + (skipped.length ? '. ' + skipped.join('; ') : '') + '.' + cancelled, done.length ? 'ok' : 'bad');
 }
 
 export async function addStream(f: FormData) {
