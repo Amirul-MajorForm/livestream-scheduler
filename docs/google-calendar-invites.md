@@ -18,9 +18,17 @@ This needs a **Google Workspace super admin** for majorform.co (about 15–30 mi
    - On **Details**, copy the **Unique ID** (a long number). You need it in step 2.
    - **Keys → Add key → Create new key → JSON**. A `.json` file downloads. Keep it private:
      anyone with it can manage live@majorform.co's calendar events.
-   - If Google says key creation is disabled, an org policy
-     (`iam.disableServiceAccountKeyCreation`) blocks it. A super admin can allow it for this project
-     under **IAM & Admin → Organization policies**.
+   - If Google says **"Service account key creation is disabled"**
+     (`iam.disableServiceAccountKeyCreation`), switch that policy off for this project only:
+     1. Project picker → select the **organisation** (majorform.co) → **IAM & Admin → IAM** →
+        **Grant access**: your own email, role **Organization Policy Administrator** → Save.
+     2. Project picker → back to the **Livestream scheduler** project → **IAM & Admin →
+        Organization policies** → search **Disable service account key creation** → open it →
+        **Manage policy** → **Override parent's policy** → add a rule with **Enforcement: Off** →
+        **Set policy**.
+     3. Wait a minute or two, then create the JSON key again.
+     4. Optional, recommended: set the policy back to **Inherit parent's policy** once the key is
+        downloaded. The key you made keeps working; it only stops new keys being made.
 
 ## 2. Google Workspace admin: allow it to act for live@majorform.co
 
