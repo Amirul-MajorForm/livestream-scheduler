@@ -18,6 +18,7 @@ import { publishRun, unpublishMonth, deleteRun, renameRun, duplicateRun, updateS
 import FilterForm from '@/components/FilterForm';
 import BulkStreamBar from '@/components/BulkStreamBar';
 import InvitesBar from '@/components/InvitesBar';
+import NoCommitments from '@/components/NoCommitments';
 import { SelectAllBox } from '@/components/BulkSelect';
 import RoomSelect from '@/components/RoomSelect';
 import { ROOM_EDIT_FROM } from '@/lib/rooms';
@@ -222,6 +223,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
             {m.published_run_id && <> The version hosts see now is <Link href={`/admin/runs/${m.published_run_id}`}>this one</Link>.</>}
           </div>}
 
+      {totSessions === 0 && <NoCommitments monthId={m.id} returnTo={`/admin/runs/${run.id}`} />}
       <div className="kpis" data-tour="run-stats">
         <div className="kpi" data-tip={'Committed hours:\nAll sessions on the Commitments tab for this month, at 2 hours each.'}>
           <div className="lab">Committed</div>
@@ -230,7 +232,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
         </div>
         <div className="kpi" data-tip={'Fulfilled hours:\nHours scheduled with a host (actual stream lengths), up to each brand\u2019s committed BAU and Mega hours. Updates when you edit streams.'}>
           <div className="lab">Fulfilled</div>
-          <div className="v ok">{hrs(totF)} h <small>{pctOf(totF, totC)}%</small></div>
+          <div className="v ok">{hrs(totF)} h {totC > 0 && <small>{pctOf(totF, totC)}%</small>}</div>
           <div className="s">BAU {hrs(tot.bauF)}/{hrs(tot.bauC)} &middot; Mega {hrs(tot.megaF)}/{hrs(tot.megaC)}</div>
         </div>
         <Link className="kpi" href={`${base}?view=summary`} data-tip={'Not fulfilled:\nCommitted hours with no stream yet. Click for the scheduler\u2019s reason for each one.'}>

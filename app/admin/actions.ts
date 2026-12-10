@@ -988,3 +988,28 @@ export async function testCalendarConnection() {
   try { const c = await gcal.check(); back('/admin/settings#invites', `Connected to ${c?.summary || gcalSender()}'s calendar`); }
   catch (e) { if ((e as { digest?: string }).digest?.startsWith('NEXT_REDIRECT')) throw e; back('/admin/settings#invites', (e as Error).message, 'bad'); }
 }
+
+/** Fills an empty Commitments tab from another month (and its sale days, if this month has none). */
+export async function copyCommitments(f: FormData) {
+  await requireAdmin();
+  const id = n(f, 'monthId'), from = n(f, 'fromMonthId');
+  const ret = s(f, 'returnTo') || `/admin/months/${id}?tab=commitments`;
+  if (!id || !from || id === from) back(ret, 'Pick a month to copy from', 'bad');
+  const has = await one('SELECT count(*)::int AS c FROM commitments WHERE month_id = $1', [id]);
+  if (has!.c > 0) back(ret, 'This month already has commitments.', 'bad');
+  const [src, dst] = await Promise.all([one('SELECT * FROM months WHERE id = $1', [from]), one('SELECT * FROM months WHERE id = $1', [id])]);
+  if (!src || !dst) back(ret, 'Month not found', 'bad');
+  const { copied, salesCopied } = await tx(async c => {
+    const r = await c.query(`INSERT INTO commitments(month_id, brand_id, period, sale, platform, qty, priority, sort_order)
+      SELECT $1, brand_id, period, sale, platform, qty, priority, sort_order FROM commitments WHERE month_id = $2`, [id, from]);
+    const sd = await c.query('SELECT count(*)::int AS c FROM sale_days WHERE month_id = $1', [id]);
+    let salesCopied = 0;
+    if (sd.rows[0].c === 0) {
+      const daysInNew = new Date(dst.year, dst.month + 1, 0).getDate();
+      salesCopied = (await c.query(`INSERT INTO sale_days(month_id, name, day) SELECT $1, name, day FROM sale_days WHERE month_id = $2 AND day <= $3`, [id, from, daysInNew])).rowCount ?? 0;
+    }
+    return { copied: r.rowCount ?? 0, salesCopied };
+  });
+  back(ret, `Copied ${copied} commitment${copied === 1 ? '' : 's'} from ${monthLabel(src.year, src.month)} to ${monthLabel(dst.year, dst.month)}`
+    + (salesCopied ? ' with its sale days: check the sale dates.' : '. Check the session counts and that the Mega lines name this month’s sales.'));
+}

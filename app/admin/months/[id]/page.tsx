@@ -7,6 +7,7 @@ import { isoDate } from '@/lib/workbook';
 import { mergeHours } from '@/lib/hours';
 import Flash from '@/components/Flash';
 import AvailabilityUpdates from '@/components/AvailabilityUpdates';
+import NoCommitments from '@/components/NoCommitments';
 import ConfirmButton from '@/components/ConfirmButton';
 import SubmitButton from '@/components/SubmitButton';
 import AvailabilityGrid from '@/components/AvailabilityGrid';
@@ -147,6 +148,7 @@ async function CommitmentsTab({ m }: { m: MonthRow }) {
   const total = (p: string) => rows.filter(r => r.period === p).reduce((a, r) => a + r.qty, 0);
   return (
     <>
+      {rows.length === 0 && <NoCommitments monthId={m.id} returnTo={`/admin/months/${m.id}?tab=commitments`} onCommitmentsTab />}
       <div className="stats">
         <div className="stat"><div className="n">{total('bau')}</div><div className="l">BAU sessions &middot; <strong>{total('bau') * 2} h</strong></div></div>
         <div className="stat"><div className="n">{total('mega')}</div><div className="l">Mega sessions &middot; <strong>{total('mega') * 2} h</strong></div></div>

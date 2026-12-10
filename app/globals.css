@@ -947,3 +947,4 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .grid2 .card table td form.inline { flex-wrap: wrap; }
 .grid2 .card table td form.inline input[name=name] { min-width: 0; flex: 1; }
 .grid2 .card table td { vertical-align: middle; }
+.no-commitments form.inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
