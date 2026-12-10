@@ -3,16 +3,17 @@ import { loadAnalysis, analysisYears, emptyTotals, addTo, CAMPAIGNS, type Totals
 import { loadBrandColors } from '@/lib/brandPalette';
 import { todayYearMonth } from '@/lib/data';
 import { money } from '@/lib/earnings';
-import { MONTH_NAMES } from '@/lib/format';
+import { MONTH_NAMES, fmtDate } from '@/lib/format';
 import SortTable from '@/components/SortTable';
 import BrandPill from '@/components/BrandPill';
 import BarChart from '@/components/BarChart';
 import PieChart from '@/components/PieChart';
+import LineChart from '@/components/LineChart';
 import TimingHeatmap, { type TMetric } from '@/components/TimingHeatmap';
 
 export const dynamic = 'force-dynamic';
 
-type SP = { y?: string; mf?: string; mt?: string; b?: string; h?: string; p?: string; pd?: string; mx?: string; tab?: string; hm?: string };
+type SP = { y?: string; mf?: string; mt?: string; b?: string; h?: string; p?: string; pd?: string; mx?: string; tab?: string; hm?: string; cm?: string; tm?: string; tc?: string };
 const PLATFORM_LABEL = { tiktok: 'TikTok', shopee: 'Shopee' } as const;
 type Plat = keyof typeof PLATFORM_LABEL;
 // On a platform if scheduled there, or if sales were entered there (some sheet rows list one platform
@@ -69,6 +70,56 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
     && (!plat || onPlatform(s, plat))
     && (!period || (period === 'mega') === s.mega)).map(s => plat ? platformPart(s, plat) : s);
   const colors = await loadBrandColors(all.map(s => s.brand));
+
+  // ---- daily trend: a month against the month before, day by day ----
+  // Uses the brand / host / platform / BAU-Mega filters, but not the year and month filters.
+  const cmMatch = /^(\d{4})-(\d{2})$/.exec(sp.cm || '');
+  const cur = cmMatch ? { year: Number(cmMatch[1]), month: Number(cmMatch[2]) - 1 } : now;
+  const prev = cur.month === 0 ? { year: cur.year - 1, month: 11 } : { year: cur.year, month: cur.month - 1 };
+  const trendYears = [...new Set([cur.year, prev.year])];
+  const trendPool = trendYears.every(y => yearSel === 'all' ? years.includes(y) : y === yearSel) && trendYears.every(y => years.includes(y))
+    ? all : await loadAnalysis(trendYears.filter(y => years.includes(y)), today);
+  const trendList = trendPool.filter(s => (!sp.b || s.brand === sp.b) && (!sp.h || s.hosts.includes(sp.h))
+    && (!plat || onPlatform(s, plat)) && (!period || (period === 'mega') === s.mega)).map(s => plat ? platformPart(s, plat) : s);
+  const tMetric = sp.tm === 'fee' || sp.tm === 'streams' || sp.tm === 'hours' ? sp.tm : 'gmv';
+  const cumulative = sp.tc === '1';
+  const daysIn = (m: { year: number; month: number }) => new Date(Date.UTC(m.year, m.month + 1, 0)).getUTCDate();
+  const isNowMonth = cur.year === now.year && cur.month === now.month;
+  const todayDay = Number(today.slice(8, 10));
+  const dayVals = (m: { year: number; month: number }, upTo: number) => {
+    const v: number[] = Array(daysIn(m)).fill(0), n: number[] = Array(daysIn(m)).fill(0);
+    trendList.filter(s => s.year === m.year && s.month === m.month).forEach(s => {
+      const d = Number(s.date.slice(8, 10)) - 1;
+      v[d] += tMetric === 'fee' ? s.fee : tMetric === 'streams' ? 1 : tMetric === 'hours' ? s.hours : s.gmv;
+      n[d] += 1;
+    });
+    let acc = 0;
+    const out = v.map((x, i) => { acc += x; return i < upTo ? (cumulative ? acc : x) : null; });
+    return { vals: out, raw: v, n };
+  };
+  const curD = dayVals(cur, isNowMonth ? todayDay : daysIn(cur)), prevD = dayVals(prev, daysIn(prev));
+  const tDays = Math.max(daysIn(cur), daysIn(prev));
+  const pad = (a: (number | null)[]) => [...a, ...Array(Math.max(0, tDays - a.length)).fill(null)];
+  const tFmt = (v: number) => tMetric === 'streams' ? String(v) : tMetric === 'hours' ? `${r1(v)} h` : money(v);
+  const iso = (m: { year: number; month: number }, d: number) => `${m.year}-${String(m.month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const curName = MONTH_NAMES[cur.month], prevName = MONTH_NAMES[prev.month];
+  const trendTips = Array.from({ length: tDays }, (_, i) => {
+    const line = (m: typeof cur, d: ReturnType<typeof dayVals>) => {
+      if (i >= d.raw.length) return `${MONTH_NAMES[m.month].slice(0, 3)}: no day ${i + 1}`;
+      if (d.vals[i] == null) return `${fmtDate(iso(m, i + 1))}: not yet`;
+      return `${fmtDate(iso(m, i + 1))}: ${tFmt(d.raw[i])} (${d.n[i]} stream${d.n[i] === 1 ? '' : 's'})` + (cumulative ? ` \u00b7 to date ${tFmt(d.vals[i]!)}` : '');
+    };
+    return `Day ${i + 1}\n${line(cur, curD)}\n${line(prev, prevD)}`;
+  });
+  // Month to date, like for like: the same days of both months.
+  const mtdDays = isNowMonth ? todayDay : daysIn(cur);
+  const sumTo = (raw: number[], d: number) => raw.slice(0, d).reduce((a, x) => a + x, 0);
+  const curMtd = sumTo(curD.raw, mtdDays), prevMtd = sumTo(prevD.raw, Math.min(mtdDays, prevD.raw.length));
+  const mtdChange = prevMtd ? Math.round(((curMtd - prevMtd) / prevMtd) * 1000) / 10 : null;
+  const monthOpts = Array.from({ length: 24 }, (_, k) => {
+    const t = now.year * 12 + now.month - k;
+    return { year: Math.floor(t / 12), month: t % 12 };
+  }).filter(m => years.includes(m.year));
   const allBrands = [...new Set(all.map(s => s.brand))].sort();
   const allHosts = [...new Set(all.flatMap(s => s.hosts))].sort();
 
@@ -235,6 +286,40 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
               <TimingHeatmap metric={heatMetric} period={period} streams={list.map(x => ({ date: x.date, start_min: x.start_min, hours: x.hours, gmv: x.gmv, entered: x.entered, mega: x.mega }))} />
             </div>
           ) : (<>
+          <Section title={`Daily trend: ${curName} vs ${prevName}`}
+            note={`${tMetric === 'gmv' ? 'GMV' : tMetric === 'fee' ? 'Talent fees' : tMetric === 'hours' ? 'Hours streamed' : 'Streams'} per day${cumulative ? ', added up through the month' : ''}. Uses the brand, host, platform and BAU/Mega filters. Hover a day for both months.`}>
+            <div className="trend-controls">
+              <form action="/admin/analysis" className="inline">
+                {Object.entries(sp).filter(([k, v]) => v && k !== 'cm').map(([k, v]) => <input key={k} type="hidden" name={k} value={v as string} />)}
+                <select name="cm" defaultValue={`${cur.year}-${String(cur.month + 1).padStart(2, '0')}`} aria-label="Month to compare">
+                  {monthOpts.map(m => <option key={m.year * 12 + m.month} value={`${m.year}-${String(m.month + 1).padStart(2, '0')}`}>{MONTH_NAMES[m.month]} {m.year} vs {MONTH_NAMES[m.month === 0 ? 11 : m.month - 1].slice(0, 3)}</option>)}
+                </select>
+                <button type="submit">Show</button>
+              </form>
+              <div className="seg" role="tablist" aria-label="Measure">
+                {([['gmv', 'GMV'], ['fee', 'Talent fees'], ['hours', 'Hours'], ['streams', 'Streams']] as const).map(([k, l]) => (
+                  <Link key={k} href={q({ tm: k === 'gmv' ? null : k })} className={tMetric === k ? 'on' : ''}>{l}</Link>
+                ))}
+              </div>
+              <div className="seg" role="tablist" aria-label="Daily or running total">
+                <Link href={q({ tc: null })} className={!cumulative ? 'on' : ''}>Daily</Link>
+                <Link href={q({ tc: '1' })} className={cumulative ? 'on' : ''}>Running total</Link>
+              </div>
+            </div>
+            <p className="trend-mtd">
+              <strong>{isNowMonth ? `Month to date (1\u2013${mtdDays})` : 'Whole month'}:</strong>{' '}
+              {curName.slice(0, 3)} {tFmt(curMtd)} vs {prevName.slice(0, 3)} {tFmt(prevMtd)}
+              {mtdChange != null && <span className={'trend-chg ' + (mtdChange >= 0 ? 'up' : 'down')}> {mtdChange >= 0 ? '\u25B2' : '\u25BC'} {Math.abs(mtdChange)}%</span>}
+              {isNowMonth && <span className="muted small"> &middot; same days of {prevName}</span>}
+            </p>
+            <LineChart label={`Daily ${tMetric} ${curName} vs ${prevName}`} money={tMetric === 'gmv' || tMetric === 'fee'}
+              labels={Array.from({ length: tDays }, (_, i) => String(i + 1))} tips={trendTips}
+              series={[
+                { name: `${curName} ${cur.year}`, color: '#2563eb', values: pad(curD.vals) },
+                { name: `${prevName} ${prev.year}`, color: '#d97706', values: pad(prevD.vals), dashed: true },
+              ]} />
+            {(tMetric === 'gmv' || tMetric === 'fee') && <p className="small muted" style={{ margin: '6px 0 0' }}>Days whose sales haven&rsquo;t been entered yet count as $0.</p>}
+          </Section>
           {yearsIn.length > 1 && (
             <Section title="Year on year" note="Each year in view, then the same months side by side. Use the month filter to compare like-for-like periods.">
               <div className="table-wrap">
