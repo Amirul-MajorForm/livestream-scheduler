@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import MultiFilter from './MultiFilter';
+import { MULTI_SEP, splitMulti } from '@/lib/multi';
 import { computeFee, withRecordedFee, money, pctLabel, splitHosts, PAY_STATUSES, type Rate, type FeeResult } from '@/lib/earnings';
 import { fmtRange } from '@/lib/format';
 import PlatformTag from './PlatformTag';
@@ -74,10 +76,12 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
   const hosts = useMemo(() => [...new Set(rows.flatMap(r => splitHosts(r.host_name)))].sort(), [rows]);
   const brands = useMemo(() => [...new Set(rows.map(r => r.brand))].sort(), [rows]);
 
+  // Host and brand filters can hold several picks, joined with MULTI_SEP.
+  const hostSel = splitMulti(f.host), brandSel = splitMulti(f.brand);
   const visible = useMemo(() => {
     const shown = calc.filter(({ r, v }) =>
-      (!f.host || splitHosts(r.host_name).includes(f.host))
-      && (!f.brand || r.brand === f.brand)
+      (!f.host || splitHosts(r.host_name).some(h => hostSel.includes(h)))
+      && (!f.brand || brandSel.includes(r.brand))
       && (!f.platform || platformOf(r.platform) === f.platform)
       && (!f.from || r.date >= f.from) && (!f.to || r.date <= f.to)
       && (!f.pay || (f.pay === '-' ? !v.pay : f.pay === 'unpaid' ? !PAID.test(v.pay) : v.pay === f.pay)));
@@ -172,8 +176,10 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
       <input type="hidden" name="returnTo" value={back} />
 
       <div className="sales-filters">
-        <select value={f.host} onChange={setFilter('host')} aria-label="Host"><option value="">All hosts</option>{hosts.map(h => <option key={h}>{h}</option>)}</select>
-        <select value={f.brand} onChange={setFilter('brand')} aria-label="Brand"><option value="">All brands</option>{brands.map(b => <option key={b}>{b}</option>)}</select>
+        <MultiFilter label="Filter by host" allLabel="All hosts" noun="hosts" value={hostSel} options={hosts.map(h => ({ value: h, label: h }))}
+          onChange={v => setF({ ...f, host: v.join(MULTI_SEP) })} />
+        <MultiFilter label="Filter by brand" allLabel="All brands" noun="brands" value={brandSel} options={brands.map(b => ({ value: b, label: b }))}
+          onChange={v => setF({ ...f, brand: v.join(MULTI_SEP) })} />
         <select value={f.platform} onChange={setFilter('platform')} aria-label="Platform">
           <option value="">All platforms</option><option value="tiktok">TikTok only</option><option value="shopee">Shopee only</option><option value="both">TikTok &amp; Shopee</option>
         </select>

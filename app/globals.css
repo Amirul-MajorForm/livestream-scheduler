@@ -971,3 +971,11 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .pick-check { margin-left: auto; color: var(--accent); }
 .dur { font-size: 11px; color: var(--text-muted); margin-left: 4px; }
 .live-dur { font-size: 12px; color: var(--text-secondary); white-space: nowrap; } .live-dur.bad { color: var(--bad); } .live-dur-field { justify-content: flex-end; align-self: end; padding-bottom: 6px; }
+/* Multi-select filters (hosts, brands) */
+.multi-filter { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 130px; max-width: 220px;
+  padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text-primary); font: inherit; cursor: pointer; }
+.multi-filter.on { border-color: var(--accent); background: var(--accent-light); }
+.multi-filter .mf-face { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.multi-filter .caret { font-size: 10px; color: var(--text-muted); }
+.mf-pop { width: 250px; }
+.mf-actions { display: flex; justify-content: space-between; margin-bottom: 4px; }

@@ -19,6 +19,8 @@ import FilterForm from '@/components/FilterForm';
 import BulkStreamBar from '@/components/BulkStreamBar';
 import InvitesBar from '@/components/InvitesBar';
 import PickCell from '@/components/PickCell';
+import MultiFilter from '@/components/MultiFilter';
+import { splitMulti } from '@/lib/multi';
 import LiveDuration from '@/components/LiveDuration';
 import { inviteStatus } from '@/lib/hostInvites';
 import { gcalConfigured } from '@/lib/googleCalendar';
@@ -102,7 +104,10 @@ export default async function RunPage({ params, searchParams }: { params: Promis
       `Origin: ${origin(s)} (${fmtDateTime(run.created_at)})`].filter(Boolean).join('\n');
   };
   const view = VIEWS.some(v => v[0] === sp.view) ? sp.view! : 'list';
-  const hostFilter = sp.host ? Number(sp.host) : null;
+  // Host and brand filters can hold several picks ("3|7", "Dettol|MOOM").
+  const hostIds = splitMulti(sp.host).map(Number).filter(Boolean);
+  const brandSel = splitMulti(sp.brand).map(b => b.toLowerCase());
+  const hostFilter = hostIds.length ? hostIds : null;
   const show = ['flagged', 'nohost', 'edited'].includes(sp.show || '') ? sp.show! : '';
   // Older links used show=confirmed / show=tentative; they now go to the Status filter.
   const st = ['confirmed', 'tentative'].includes(sp.st || '') ? sp.st! : ['confirmed', 'tentative'].includes(sp.show || '') ? sp.show! : '';
@@ -132,8 +137,8 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   const shownHours = (list: any[]) => list.reduce((a, x) => a + (x.end_min - x.start_min) / 60, 0);
 
   let shown = streams;
-  if (hostFilter) shown = shown.filter(s => s.host_id === hostFilter);
-  if (sp.brand) shown = shown.filter(s => s.brand.toLowerCase() === sp.brand!.toLowerCase());
+  if (hostFilter) shown = shown.filter(s => hostIds.includes(s.host_id));
+  if (brandSel.length) shown = shown.filter(s => brandSel.includes(s.brand.toLowerCase()));
   if (show === 'flagged') shown = shown.filter(s => conflicts.has(s.id));
   if (show === 'nohost') shown = shown.filter(s => !s.host_name);
   if (show === 'edited') shown = shown.filter(s => s.edited);
@@ -284,7 +289,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
               (b.lines.length ? '\n\nBy sale and platform (2 h per stream):\n' + b.lines.map(l =>
                 `${l.period === 'mega' ? 'Mega' : 'BAU'} ${l.platform}${l.period === 'mega' ? ' (' + l.sale.split(',').map(x => saleName.get(x.trim()) || x.trim()).join(', ') + ')' : ''}: ${H(l.fulfilled)}/${H(l.committed)} h`).join('\n') : '') +
               (b.extraStreams && b.committed ? `\n${b.extraStreams} stream${b.extraStreams === 1 ? '' : 's'} (${hrs(b.extraHours)} h) don\u2019t match a line above (other platform, or Mega on a day that isn\u2019t a sale day).` : '');
-            const active = sp.brand?.toLowerCase() === b.brand.toLowerCase();
+            const active = brandSel.length === 1 && brandSel[0] === b.brand.toLowerCase();
             const part = (k: 'bau' | 'mega') => (h[k].committed > 0 || h[k].scheduled > 0) && (
               <span key={k}>{k === 'bau' ? 'BAU' : 'Mega'} {hrs(h[k].scheduled)}/{hrs(h[k].committed)}
                 {h[k].short > 0 && <em> &minus;{hrs(h[k].short)}</em>}</span>
@@ -318,14 +323,11 @@ export default async function RunPage({ params, searchParams }: { params: Promis
           {view !== 'list' && <input type="hidden" name="view" value={view} />}
           {sp.sort && <input type="hidden" name="sort" value={sp.sort} />}
           {sp.dir && <input type="hidden" name="dir" value={sp.dir} />}
-          <select name="host" defaultValue={hostFilter ?? ''} aria-label="Filter by host">
-            <option value="">All hosts</option>
-            {hosts.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
-          </select>
-          <select name="brand" defaultValue={sp.brand ?? ''} aria-label="Filter by brand">
-            <option value="">All brands</option>
-            {brands.map(b => <option key={b.name} value={b.name}>{b.name}</option>)}
-          </select>
+          <MultiFilter name="host" label="Filter by host" allLabel="All hosts" noun="hosts" value={hostIds.map(String)}
+            options={hosts.map(h => ({ value: String(h.id), label: String(h.name) }))} />
+          <MultiFilter name="brand" label="Filter by brand" allLabel="All brands" noun="brands"
+            value={splitMulti(sp.brand).map(b => String(brands.find(x => String(x.name).toLowerCase() === b.toLowerCase())?.name ?? b))}
+            options={brands.map(b => ({ value: String(b.name), label: String(b.name) }))} />
           <select name="show" defaultValue={show} aria-label="Show">
             <option value="">All streams</option>
             <option value="flagged">Only streams with warnings</option>
