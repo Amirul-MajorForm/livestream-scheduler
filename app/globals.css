@@ -999,3 +999,4 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .trend-chg.down { color: var(--bad); }
 .line-chart .chart-legend span { white-space: nowrap; } .line-chart svg { max-height: 340px; }
 .trend-months label { display: inline-flex; align-items: center; gap: 6px; } .trend-months { gap: 10px; }
+.date-range { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; } .date-range input { padding: 5px 6px; }

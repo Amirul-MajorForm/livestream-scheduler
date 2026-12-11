@@ -38,7 +38,7 @@ import { requireAdmin } from '@/lib/auth';
 import { streamKey, canSetStatus } from '@/lib/streamLog';
 import { fmtDuration } from '@/lib/format';
 
-type SP = { view?: string; host?: string; brand?: string; show?: string; pe?: string; pl?: string; rm?: string; st?: string; adm?: string; edit?: string; c?: string; sort?: string; dir?: string; ok?: string; bad?: string; t?: string };
+type SP = { view?: string; host?: string; brand?: string; show?: string; pe?: string; pl?: string; rm?: string; st?: string; adm?: string; df?: string; dt?: string; edit?: string; c?: string; sort?: string; dir?: string; ok?: string; bad?: string; t?: string };
 const PLATFORMS = ['TikTok', 'Shopee', 'TikTok & Shopee'];
 const VIEWS = [['list', 'List'], ['calendar', 'Calendar'], ['grid', 'Room calendar'], ['summary', 'Summary & diagnostics']] as const;
 
@@ -114,6 +114,9 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   const pe = ['BAU', 'MEGA'].includes(sp.pe || '') ? sp.pe! : '';
   const pl = PLATFORMS.includes(sp.pl || '') ? sp.pl! : '';
   const rm = sp.rm || '', adm = sp.adm || '';
+  // Date range (either end optional), kept inside this month.
+  const isoOk = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '');
+  const df = isoOk(sp.df), dt = isoOk(sp.dt);
   const { sort, dir } = readSort(sp, ['date', 'host', 'brand', 'platform', 'room', 'period', 'admin', 'status'], 'date');
 
   // Warnings with explanations (re-checked on every page load, so they reflect manual edits).
@@ -146,8 +149,10 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   if (pe) shown = shown.filter(s => s.period === pe);
   if (pl) shown = shown.filter(s => s.platform === pl);
   if (rm) shown = shown.filter(s => rm === '-' ? !s.room : String(s.room).toLowerCase() === rm.toLowerCase());
+  if (df) shown = shown.filter(s => String(s.date).slice(0, 10) >= df);
+  if (dt) shown = shown.filter(s => String(s.date).slice(0, 10) <= dt);
   if (adm) shown = shown.filter(s => adm === '-' ? !adminFor(s) : adminsFor(s).some(a => a.toLowerCase() === adm.toLowerCase()));
-  const filtered = !!(hostFilter || show || sp.brand || st || pe || pl || rm || adm);
+  const filtered = !!(hostFilter || show || sp.brand || st || pe || pl || rm || adm || df || dt);
   const sortKey: Record<string, (s: any) => string | number> = {
     date: s => s.date + String(s.start_min).padStart(4, '0'),
     host: s => s.host_name, brand: s => s.brand, platform: s => s.platform, room: s => s.room, period: s => s.period,
@@ -158,7 +163,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   const base = `/admin/runs/${run.id}`;
   const qs = (over: Record<string, string | undefined>) => {
     const q = new URLSearchParams();
-    const merged = { view, host: sp.host, brand: sp.brand, show: show || undefined, st: st || undefined, pe: sp.pe, pl: sp.pl, rm: sp.rm, adm: sp.adm, sort: sp.sort, dir: sp.dir, ...over };
+    const merged = { view, host: sp.host, brand: sp.brand, show: show || undefined, st: st || undefined, pe: sp.pe, pl: sp.pl, rm: sp.rm, adm: sp.adm, df: df || undefined, dt: dt || undefined, sort: sp.sort, dir: sp.dir, ...over };
     Object.entries(merged).forEach(([k, v]) => { if (v && !(k === 'view' && v === 'list')) q.set(k, v); });
     const s = q.toString();
     return s ? base + '?' + s : base;
@@ -190,8 +195,8 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   const confirmedCount = streams.filter(x => x.status === 'confirmed').length;
   const confirmedHours = shownHours(streams.filter(x => x.status === 'confirmed'));
   const listView = view === 'summary' || view === 'grid' ? 'list' : view;
-  const sortParams = { view: view === 'list' ? undefined : view, host: sp.host, brand: sp.brand, show: show || undefined, st: st || undefined, pe: sp.pe, pl: sp.pl, rm: sp.rm, adm: sp.adm };
-  const NO_FILTERS = { host: undefined, show: undefined, brand: undefined, st: undefined, pe: undefined, pl: undefined, rm: undefined, adm: undefined };
+  const sortParams = { view: view === 'list' ? undefined : view, host: sp.host, brand: sp.brand, show: show || undefined, st: st || undefined, pe: sp.pe, pl: sp.pl, rm: sp.rm, adm: sp.adm, df: df || undefined, dt: dt || undefined };
+  const NO_FILTERS = { host: undefined, show: undefined, brand: undefined, st: undefined, pe: undefined, pl: undefined, rm: undefined, adm: undefined, df: undefined, dt: undefined };
   const noHost = streams.filter(s => !s.host_name).length;
 
   return (
@@ -354,6 +359,11 @@ export default async function RunPage({ params, searchParams }: { params: Promis
             {team.map(n => <option key={n} value={n}>{n}</option>)}
             <option value="-">No admin</option>
           </select>
+          <label className="inline small date-range">From
+            <input type="date" name="df" defaultValue={df} min={start} max={dt || end} aria-label="From date" />
+            to
+            <input type="date" name="dt" defaultValue={dt} min={df || start} max={end} aria-label="To date" />
+          </label>
           {filtered && <Link href={qs(NO_FILTERS)} scroll={false}>Clear filters</Link>}
           <span className="muted small">{shown.length} of {streams.length} streams</span>
         </FilterForm>
