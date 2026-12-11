@@ -19,6 +19,7 @@ type Opts = {
 export default function BulkStreamBar({ canStatus, rooms, team, hosts, brands, sales, platforms, minDate, maxDate, invites }: Opts) {
   const { checked } = useCount('bulk-streams');
   const [more, setMore] = useState(false);
+  const [status, setStatus] = useState('');
   const untick = () => {
     const form = document.getElementById('bulk-streams') as HTMLFormElement | null;
     if (!form) return;
@@ -30,11 +31,15 @@ export default function BulkStreamBar({ canStatus, rooms, team, hosts, brands, s
     <div className="bulk-float" role="region" aria-label="Bulk edit">
       <strong>{checked} ticked</strong>
       {canStatus && (
-        <select name="status" form="bulk-streams" defaultValue="" aria-label="Status for ticked rows">
+        <select name="status" form="bulk-streams" value={status} onChange={e => setStatus(e.target.value)} aria-label="Status for ticked rows">
           <option value="">Status: no change</option>
           <option value="confirmed">Set to Confirmed</option>
           <option value="tentative">Set to Tentative</option>
+          <option value="cancelled">Set to Cancelled</option>
         </select>
+      )}
+      {canStatus && status === 'cancelled' && (
+        <input name="reason" form="bulk-streams" placeholder="Reason (optional)" maxLength={500} aria-label="Why these streams are cancelled" className="bulk-reason" />
       )}
       <select name="room" form="bulk-streams" defaultValue="__keep" aria-label="Room for ticked rows">
         <option value="__keep">Room: no change</option>

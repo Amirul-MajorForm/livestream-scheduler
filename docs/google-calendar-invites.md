@@ -59,8 +59,13 @@ This needs a **Google Workspace super admin** for majorform.co (about 15–30 mi
 
 Notes
 - Only confirmed streams from today onwards get invites; past streams are left alone.
-- Cancellations are immediate: setting a stream back to Tentative (one by one or in bulk), or
-  publishing a different version without it, cancels its invite straight away; no need to press Send.
+- Cancellations are immediate: setting a stream to Cancelled or back to Tentative (one by one or
+  in bulk), removing it, or publishing a different version without it, cancels its invite straight
+  away; no need to press Send.
+- A stream set to **Cancelled** stays in the schedule (struck through, with the reason you typed)
+  so you can see what was cancelled and why. It counts for nothing: no hours, commitments, warnings,
+  sales rows or room calendar. Its invite is always cancelled, never reused for another stream.
+  Hosts see it marked Cancelled (without the reason). Set it back to Tentative or Confirmed to undo.
 - Hosts without a calendar email on their host page are listed in the bar and skipped.
 - Co-hosted streams invite every host on the stream.
 - Each stream keeps one Google event (same event ID) for good. Changes patch that event quietly, so

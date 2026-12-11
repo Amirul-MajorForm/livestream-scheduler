@@ -77,7 +77,8 @@ export default async function HostHome({ searchParams }: { searchParams: Promise
     const changes = streams.length || current.published_run_id ? await hostChanges(user.hostId, current.id, streams as any) : null;
     const nNew = changes ? [...changes.byId.values()].filter(c => c.kind === 'new').length : 0;
     const nChanged = changes ? changes.byId.size - nNew : 0;
-    const hours = Math.round(streams.reduce((a, x) => a + (x.end_min - x.start_min), 0) / 6) / 10;
+    const active = streams.filter(x => x.status !== 'cancelled');
+    const hours = Math.round(active.reduce((a, x) => a + (x.end_min - x.start_min), 0) / 6) / 10;
     // Same brand colours as everywhere else in the app; calendar tiles use a tint of each.
     const edges = await loadBrandColors(streams.map(x => x.brand));
     const colors = Object.fromEntries(Object.entries(edges).map(([b, e]) => [b, tint(e)]));
@@ -95,9 +96,10 @@ export default async function HostHome({ searchParams }: { searchParams: Promise
           <div>
             <h2 style={{ margin: 0 }}>Your streams in {monthLabel(current.year, current.month)}</h2>
             <p className="muted" style={{ margin: '4px 0 0' }}>
-              {streams.length} stream{streams.length === 1 ? '' : 's'} &middot; {hours} hours{' '}
+              {active.length} stream{active.length === 1 ? '' : 's'} &middot; {hours} hours{' '}
               <span className="badge ok">{streams.filter(x => x.status === 'confirmed').length} confirmed</span>{' '}
-              {streams.some(x => x.status !== 'confirmed') && <span className="badge warn">{streams.filter(x => x.status !== 'confirmed').length} tentative</span>}
+              {streams.some(x => x.status === 'tentative') && <span className="badge warn">{streams.filter(x => x.status === 'tentative').length} tentative</span>}{' '}
+              {streams.some(x => x.status === 'cancelled') && <span className="badge bad">{streams.filter(x => x.status === 'cancelled').length} cancelled</span>}
             </p>
             {withSales > 0 && (
               <p className="month-earn">

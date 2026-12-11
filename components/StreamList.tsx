@@ -79,6 +79,8 @@ export default function StreamList({ streams, showHost = false, brandColors, ear
             <span className="st" role="cell">
               {s.status === 'confirmed'
                 ? <span className="badge ok">{'✓'} Confirmed</span>
+                : s.status === 'cancelled'
+                ? <span className="badge bad" title="This stream has been cancelled. You don't need to go.">{'✕'} Cancelled</span>
                 : <span className="badge warn" title="This stream may still change. You'll see it marked Confirmed once it's locked in.">Tentative</span>}
             </span>
           </div>

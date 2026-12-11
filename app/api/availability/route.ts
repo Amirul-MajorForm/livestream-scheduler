@@ -60,7 +60,7 @@ export async function PUT(req: Request) {
         FROM preplanned_streams p JOIN brands b ON b.id = p.brand_id WHERE p.month_id = $1 AND p.host_id = $2
       UNION ALL
       SELECT 'Published schedule', s.date, s.start_min, s.end_min, s.brand, s.platform
-        FROM scheduled_streams s JOIN months m ON m.published_run_id = s.run_id WHERE m.id = $1 AND s.host_id = $2`, [monthId, hostId]);
+        FROM scheduled_streams s JOIN months m ON m.published_run_id = s.run_id WHERE m.id = $1 AND s.host_id = $2 AND s.status <> 'cancelled'`, [monthId, hostId]);
     const conflicts = streams.filter(st => {
       for (let h = Math.floor(st.start_min / 60); h < Math.ceil(st.end_min / 60); h++)
         if (h >= 10 && h <= 23 && before.has(key(st.date, h)) && !after.has(key(st.date, h))) return true;

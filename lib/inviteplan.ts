@@ -8,6 +8,7 @@
  *   version or re-importing the sheet) is paired with the dropped invite of the same host(s) and
  *   patched too, instead of cancelling one and sending a new one.
  * Updates are quiet (no email) unless the guest list changed.
+ * Invites of streams marked Cancelled (`cancelledKeys`) are never reused: they are always cancelled.
  */
 export interface Wanted { key: string; date: string; sig: string; attendees: string[]; body: unknown }
 export interface Sent { key: string; date: string; sig: string; event_id: string; attendees?: string[] | null }
@@ -18,7 +19,7 @@ const same = (a?: string[] | null, b?: string[] | null) =>
 // key = date|start_min|brand|platform
 const brandOf = (key: string) => key.split('|').slice(2).join('|');
 
-export function planInvites(wanted: Wanted[], sent: Sent[], today: string) {
+export function planInvites(wanted: Wanted[], sent: Sent[], today: string, cancelledKeys: Set<string> = new Set()) {
   const had = new Map(sent.map(s => [s.key, s]));
   const want = new Set(wanted.map(w => w.key));
   const update: Update[] = wanted.filter(w => had.has(w.key) && had.get(w.key)!.sig !== w.sig).map(w => {
@@ -26,7 +27,8 @@ export function planInvites(wanted: Wanted[], sent: Sent[], today: string) {
     return { ...w, event_id: h.event_id, fromKey: w.key, notify: !same(h.attendees, w.attendees) };
   });
   // Invites whose stream is gone (only future ones: the past is left alone).
-  const dropped = sent.filter(s => !want.has(s.key) && s.date >= today);
+  const dropped = sent.filter(s => !want.has(s.key) && s.date >= today && !cancelledKeys.has(s.key));
+  const cancelled = sent.filter(s => !want.has(s.key) && s.date >= today && cancelledKeys.has(s.key));
   const create: Wanted[] = [];
   for (const w of wanted.filter(w => !had.has(w.key))) {
     // Reuse a dropped invite for the same host(s): same day first, then same brand and platform.
@@ -38,7 +40,7 @@ export function planInvites(wanted: Wanted[], sent: Sent[], today: string) {
     const d = dropped.splice(i, 1)[0];
     update.push({ ...w, event_id: d.event_id, fromKey: d.key, notify: false });
   }
-  return { create, update, cancel: dropped };
+  return { create, update, cancel: [...cancelled, ...dropped] };
 }
 
 /** "2026-12-01", 1290 (21:30) -> "2026-12-01T21:30:00"; minutes past midnight roll into the next day. */

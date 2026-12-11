@@ -38,7 +38,7 @@ export async function hostChanges(hostId: number, monthId: number, streams: S[])
     const what: string[] = [];
     if (o.end !== s.end_min) what.push('time');
     if (o.room !== (s.room || '')) what.push('room');
-    if (o.status !== (s.status || 'tentative')) what.push(s.status === 'confirmed' ? 'now confirmed' : 'back to tentative');
+    if (o.status !== (s.status || 'tentative')) what.push(s.status === 'confirmed' ? 'now confirmed' : s.status === 'cancelled' ? 'cancelled' : 'back to tentative');
     if (o.period !== s.period || o.sale !== (s.sale || '')) what.push('sale');
     if (what.length) byId.set(s.id, { kind: 'changed', what });
   }

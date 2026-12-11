@@ -62,11 +62,11 @@ export default function MonthCalendar({ year, month, streams, saleDays, showHost
                 </div>
                 {(byDay.get(d) || []).map(s => {
                   const list = issues?.get(s.id) || [];
-                  const cls = 'cal-item' + (s.period === 'MEGA' ? ' mega' : '') + (s.status === 'confirmed' ? ' confirmed' : '') +
+                  const cls = 'cal-item' + (s.period === 'MEGA' ? ' mega' : '') + (s.status === 'confirmed' ? ' confirmed' : s.status === 'cancelled' ? ' cancelled' : '') +
                     (list.length ? (list.some(x => x.severity === 'bad') ? ' bad' : ' flag') : '');
                   const tip = [
                     fmtRange(s.start_min, s.end_min) + ' ' + s.brand + ':',
-                    [s.platform, s.host_name || 'No host', s.room || 'No room', s.period + (s.period === 'MEGA' && s.sale ? ' ' + s.sale : ''), s.status === 'confirmed' ? 'Confirmed' : 'Tentative'].join(' · '),
+                    [s.platform, s.host_name || 'No host', s.room || 'No room', s.period + (s.period === 'MEGA' && s.sale ? ' ' + s.sale : ''), s.status === 'confirmed' ? 'Confirmed' : s.status === 'cancelled' ? 'Cancelled' : 'Tentative'].join(' · '),
                     ...list.map(x => '\n' + x.tag + ': ' + x.detail),
                     ...(extraTip?.[s.id] ? ['', extraTip[s.id]] : []),
                   ].join('\n');

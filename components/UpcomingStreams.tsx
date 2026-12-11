@@ -16,7 +16,7 @@ export default async function UpcomingStreams() {
   const nowMin = (() => { const t = new Date().toLocaleTimeString('en-GB', { timeZone: process.env.APP_TIMEZONE || 'Asia/Singapore', hour12: false }); const [h, m] = t.split(':').map(Number); return h * 60 + m; })();
   const [streams, admins] = await Promise.all([
     query(`SELECT s.*, m.id AS month_id FROM scheduled_streams s JOIN months m ON m.published_run_id = s.run_id
-      WHERE s.date BETWEEN $1 AND $2 ORDER BY s.date, s.start_min, s.brand`, [today, last]),
+      WHERE s.date BETWEEN $1 AND $2 AND s.status <> 'cancelled' ORDER BY s.date, s.start_min, s.brand`, [today, last]),
     query(`SELECT a.month_id, a.stream_key, a.admin FROM stream_admins a`),
   ]);
   const adminOf = new Map(admins.map(a => [a.month_id + '#' + a.stream_key, a.admin as string]));

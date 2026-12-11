@@ -16,13 +16,15 @@ const TZ = 'Asia/Singapore';
  */
 async function wanted(monthId: number) {
   const m = await one('SELECT published_run_id FROM months WHERE id = $1', [monthId]);
-  if (!m?.published_run_id) return { list: [] as Wanted[], noEmail: [] as string[] };
+  if (!m?.published_run_id) return { list: [] as Wanted[], noEmail: [] as string[], cancelled: new Set<string>() };
   const today = todaySG();
-  const [streams, hosts, admins] = await Promise.all([
+  const [streams, hosts, admins, cancelledRows] = await Promise.all([
     query(`SELECT * FROM scheduled_streams WHERE run_id = $1 AND status = 'confirmed' AND date >= $2 ORDER BY date, start_min`, [m.published_run_id, today]),
     query('SELECT id, name, email FROM hosts'),
     query('SELECT stream_key, admin FROM stream_admins WHERE month_id = $1', [monthId]),
+    query(`SELECT date, start_min, brand, platform FROM scheduled_streams WHERE run_id = $1 AND status = 'cancelled'`, [m.published_run_id]),
   ]);
+  const cancelled = new Set(cancelledRows.map(r => streamKey(r as never)));
   const byId = new Map(hosts.map(h => [h.id, h]));
   const byName = new Map(hosts.map(h => [String(h.name).toLowerCase(), h]));
   const adminOf = new Map(admins.map(a => [a.stream_key, a.admin as string]));
@@ -60,15 +62,15 @@ async function wanted(monthId: number) {
     };
     list.push({ key, date: String(s.date).slice(0, 10), attendees, body, sig: createHash('sha1').update(JSON.stringify(body)).digest('hex') });
   }
-  return { list, noEmail: [...noEmail].sort() };
+  return { list, noEmail: [...noEmail].sort(), cancelled };
 }
 
 export async function previewInvites(monthId: number) {
-  const [{ list, noEmail }, sent] = await Promise.all([
+  const [{ list, noEmail, cancelled }, sent] = await Promise.all([
     wanted(monthId),
     query('SELECT stream_key AS key, date, sig, event_id, attendees FROM calendar_invites WHERE month_id = $1', [monthId]),
   ]);
-  const plan = planInvites(list, sent.map(r => ({ ...r, date: String(r.date).slice(0, 10) })) as any, todaySG());
+  const plan = planInvites(list, sent.map(r => ({ ...r, date: String(r.date).slice(0, 10) })) as any, todaySG(), cancelled);
   return { configured: gcalConfigured(), plan, noEmail, total: list.length, sent: sent.map(r => ({ key: r.key as string, date: String(r.date).slice(0, 10), attendees: (r.attendees || []) as string[] })) };
 }
 

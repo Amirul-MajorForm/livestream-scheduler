@@ -37,3 +37,13 @@ test('invites: a moved stream reuses its event quietly; a new host gets notified
   assert.deepEqual(p.create.map(x => x.key), ['2026-12-24|1080|Oatside|TikTok']);
   assert.deepEqual(p.cancel.map(x => x.event_id), ['e4']);
 });
+
+test('invites: a cancelled stream is always cancelled, never reused for the same host', () => {
+  const p = planInvites(
+    [{ key: '2026-12-20|1200|Dettol|TikTok', date: '2026-12-20', sig: 'n', attendees: ['a@x'], body: {} }], // same host, same day, not sent yet
+    [{ key: '2026-12-20|960|Dettol|TikTok', date: '2026-12-20', sig: 'o', event_id: 'e1', attendees: ['a@x'] }],
+    '2026-12-10', new Set(['2026-12-20|960|Dettol|TikTok']));
+  assert.deepEqual(p.cancel.map(x => x.event_id), ['e1']);
+  assert.deepEqual(p.update, []);
+  assert.deepEqual(p.create.map(x => x.key), ['2026-12-20|1200|Dettol|TikTok']);
+});

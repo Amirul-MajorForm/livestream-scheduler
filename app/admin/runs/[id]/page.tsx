@@ -7,7 +7,7 @@ import { fmtDate, fmtDateTime, fmtRange, formatTime, SLOTS } from '@/lib/format'
 import { START_MINS, type SummarySection } from '@/lib/scheduler';
 import Flash from '@/components/Flash';
 import ConfirmButton from '@/components/ConfirmButton';
-import AutoSubmitSelect from '@/components/AutoSubmitSelect';
+import StatusSelect from '@/components/StatusSelect';
 import SortHeader, { readSort, sortRows } from '@/components/SortHeader';
 import MonthCalendar, { type CalStream } from '@/components/MonthCalendar';
 import FlagLegend, { FLAG_HELP, SHORT_TAG } from '@/components/FlagLegend';
@@ -49,7 +49,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   if (!run) notFound();
   const m = (await one('SELECT * FROM months WHERE id = $1', [run.month_id]))!;
   const { start, end, days } = monthRange(m.year, m.month);
-  const [streams, hosts, rooms, brands, avail, sales, prefs] = await Promise.all([
+  const [allStreams, hosts, rooms, brands, avail, sales, prefs] = await Promise.all([
     query('SELECT * FROM scheduled_streams WHERE run_id = $1 ORDER BY date, start_min, room', [run.id]),
     query('SELECT id, name, active, max_streams_month, platforms FROM hosts ORDER BY active DESC, name'),
     query('SELECT name FROM rooms ORDER BY sort_order, id'),
@@ -61,6 +61,9 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   const published = m.published_run_id === run.id;
   const invited = published ? await inviteStatus(m.id) : new Map<string, 'sent' | 'pending'>();
 
+  // Cancelled streams stay in the list (struck through, with the reason) but count for nothing:
+  // no hours, no warnings, no commitments, no calendar or room grid.
+  const streams = allStreams.filter(x => x.status !== 'cancelled');
   // Comments and change history for this month's streams (kept with the stream across versions).
   const user = await requireAdmin();
   const [canStatus, commentRows, historyRows, people, adminRows, adminNames] = await Promise.all([
@@ -110,7 +113,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   const hostFilter = hostIds.length ? hostIds : null;
   const show = ['flagged', 'nohost', 'edited'].includes(sp.show || '') ? sp.show! : '';
   // Older links used show=confirmed / show=tentative; they now go to the Status filter.
-  const st = ['confirmed', 'tentative'].includes(sp.st || '') ? sp.st! : ['confirmed', 'tentative'].includes(sp.show || '') ? sp.show! : '';
+  const st = ['confirmed', 'tentative', 'cancelled'].includes(sp.st || '') ? sp.st! : ['confirmed', 'tentative'].includes(sp.show || '') ? sp.show! : '';
   const pe = ['BAU', 'MEGA'].includes(sp.pe || '') ? sp.pe! : '';
   const pl = PLATFORMS.includes(sp.pl || '') ? sp.pl! : '';
   const rm = sp.rm || '', adm = sp.adm || '';
@@ -139,7 +142,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   const scheduledHours = streams.reduce((a, x) => a + (x.end_min - x.start_min) / 60, 0);
   const shownHours = (list: any[]) => list.reduce((a, x) => a + (x.end_min - x.start_min) / 60, 0);
 
-  let shown = streams;
+  let shown = allStreams;
   if (hostFilter) shown = shown.filter(s => hostIds.includes(s.host_id));
   if (brandSel.length) shown = shown.filter(s => brandSel.includes(s.brand.toLowerCase()));
   if (show === 'flagged') shown = shown.filter(s => conflicts.has(s.id));
@@ -237,13 +240,13 @@ export default async function RunPage({ params, searchParams }: { params: Promis
       <ScrollKeeper id={'run-' + run.id} inner=".run-scroll" />
       {published
         ? <><div className="notice info slim">This version is live: hosts see it, including any streams you confirm here. Use Duplicate to work on a draft copy.{imported ? ' Imported from the sheet, so the availability and room checks are switched off.' : ''}</div>
-            <InvitesBar monthId={m.id} returnTo={`/admin/runs/${run.id}`} /></>
+            <InvitesBar monthId={m.id} returnTo={qs({})} /></>
         : <div className="notice warn slim">
             <strong>Draft: hosts can&rsquo;t see this version.</strong> Confirming streams here won&rsquo;t show on host pages until you click <em>Publish to hosts</em>.
             {m.published_run_id && <> The version hosts see now is <Link href={`/admin/runs/${m.published_run_id}`}>this one</Link>.</>}
           </div>}
 
-      {totSessions === 0 && <NoCommitments monthId={m.id} returnTo={`/admin/runs/${run.id}`} />}
+      {totSessions === 0 && <NoCommitments monthId={m.id} returnTo={qs({})} />}
       <div className="kpis" data-tour="run-stats">
         <div className="kpi" data-tip={'Committed hours:\nAll sessions on the Commitments tab for this month, at 2 hours each.'}>
           <div className="lab">Committed</div>
@@ -352,7 +355,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
             <option value="-">No room</option>
           </select>
           <select name="st" defaultValue={st} aria-label="Filter by status">
-            <option value="">All statuses</option><option value="tentative">Tentative</option><option value="confirmed">Confirmed</option>
+            <option value="">All statuses</option><option value="tentative">Tentative</option><option value="confirmed">Confirmed</option><option value="cancelled">Cancelled</option>
           </select>
           <select name="adm" defaultValue={adm} aria-label="Filter by admin">
             <option value="">All admins</option>
@@ -365,15 +368,15 @@ export default async function RunPage({ params, searchParams }: { params: Promis
             <input type="date" name="dt" defaultValue={dt} min={df || start} max={end} aria-label="To date" />
           </label>
           {filtered && <Link href={qs(NO_FILTERS)} scroll={false}>Clear filters</Link>}
-          <span className="muted small">{shown.length} of {streams.length} streams</span>
+          <span className="muted small">{shown.length} of {allStreams.length} streams{allStreams.length > streams.length ? ` (${allStreams.length - streams.length} cancelled)` : ''}</span>
         </FilterForm>
-        {canStatus && shown.some(x => x.status !== 'confirmed' && x.host_name) && (
+        {canStatus && shown.some(x => x.status === 'tentative' && x.host_name) && (
           <form action={setManyStatus} className="inline">
             <input type="hidden" name="runId" value={run.id} /><input type="hidden" name="status" value="confirmed" />
             <input type="hidden" name="returnTo" value={qs({})} />
-            <input type="hidden" name="ids" value={shown.filter(x => x.status !== 'confirmed' && x.host_name).map(x => x.id).join(',')} />
-            <ConfirmButton className="primary" message={`Confirm ${shown.filter(x => x.status !== 'confirmed' && x.host_name).length} streams shown? Hosts will see them as confirmed.`}>
-              Confirm {filtered ? 'these' : 'all'} ({shown.filter(x => x.status !== 'confirmed' && x.host_name).length})
+            <input type="hidden" name="ids" value={shown.filter(x => x.status === 'tentative' && x.host_name).map(x => x.id).join(',')} />
+            <ConfirmButton className="primary" message={`Confirm ${shown.filter(x => x.status === 'tentative' && x.host_name).length} streams shown? Hosts will see them as confirmed.`}>
+              Confirm {filtered ? 'these' : 'all'} ({shown.filter(x => x.status === 'tentative' && x.host_name).length})
             </ConfirmButton>
           </form>
         )}
@@ -421,7 +424,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
               <tbody>
                 {shown.map(s => (
                   <Fragment key={s.id}>
-                  <tr id={'s' + s.id} className={sp.edit === String(s.id) ? 'row-editing' : s.status === 'confirmed' ? 'row-confirmed' : undefined}>
+                  <tr id={'s' + s.id} className={sp.edit === String(s.id) ? 'row-editing' : s.status === 'confirmed' ? 'row-confirmed' : s.status === 'cancelled' ? 'row-cancelled' : undefined}>
                     <td className="nw"><input key={'cb' + s.id + (sp.t || '')} type="checkbox" name="ids" value={s.id} form="bulk-streams" className="row-cb" aria-label={`Tick ${s.brand} ${fmtDate(s.date)}`} />{fmtDate(s.date)}</td>
                     <td className="nw">{fmtRange(s.start_min, s.end_min)} <span className="dur" data-tip={'Duration:\nWorked out from the start and end time. Hours everywhere (KPIs, brand tiles, earnings) use this.'}>{fmtDuration(s.end_min - s.start_min)}</span></td>
                     <td className="nw" data-tip={s.host_name ? undefined : 'No host:\n' + (issues.get(s.id)?.find(i => i.tag === 'No host')?.detail || FLAG_HELP['No host'])}>
@@ -456,13 +459,16 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                         <form action={setStreamStatus}>
                           <input type="hidden" name="id" value={s.id} /><input type="hidden" name="runId" value={run.id} />
                           <input type="hidden" name="returnTo" value={qs({})} />
-                          <AutoSubmitSelect key={s.id + s.status} name="status" defaultValue={s.status} label={`Status of ${s.brand} ${fmtDate(s.date)}`}
-                            className={'status-select ' + s.status}
-                            options={[{ value: 'tentative', label: 'Tentative' }, { value: 'confirmed', label: '\u2713 Confirmed' }]} />
+                          <StatusSelect key={s.id + s.status} value={s.status} label={`Status of ${s.brand} ${fmtDate(s.date)}`} />
                         </form>
                       ) : (
-                        <span className={'badge tip ' + (s.status === 'confirmed' ? 'ok' : 'warn')} tabIndex={0}
-                          data-tip={'Status:\nOnly the people allowed to confirm streams can change this.'}>{s.status === 'confirmed' ? '\u2713 Confirmed' : 'Tentative'}</span>
+                        <span className={'badge tip ' + (s.status === 'confirmed' ? 'ok' : s.status === 'cancelled' ? 'bad' : 'warn')} tabIndex={0}
+                          data-tip={'Status:\nOnly the people allowed to confirm streams can change this.'}>{s.status === 'confirmed' ? '\u2713 Confirmed' : s.status === 'cancelled' ? '\u2715 Cancelled' : 'Tentative'}</span>
+                      )}
+                      {s.status === 'cancelled' && (
+                        <div className="cancel-why" data-tip={'Cancelled' + (s.cancelled_at ? ' ' + fmtDateTime(s.cancelled_at) : '') + ':\n' + (s.cancel_reason || 'No reason given.')}>
+                          {s.cancel_reason || 'No reason given'}
+                        </div>
                       )}
                     </td>
                     <td className="comment-cell">
@@ -595,7 +601,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
           <details className="card" key={sp.t || ''}>
             <summary>Add a stream manually</summary>
             <form action={addStream} className="form-row" style={{ marginTop: 12 }}>
-              <input type="hidden" name="runId" value={run.id} />
+              <input type="hidden" name="runId" value={run.id} /><input type="hidden" name="returnTo" value={qs({})} />
               <label className="field">Date<input type="date" name="date" min={start} max={end} defaultValue={start} required /></label>
               <label className="field">Start<input type="time" name="start" step={900} defaultValue="20:00" required /></label>
               <label className="field">End<input type="time" name="end" step={900} defaultValue="22:00" required /></label>
@@ -628,7 +634,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
             Hover a stream for details and warnings; click it to edit. Each brand has its own colour (the same as its pill in the list). <span className="badge mega">MEGA</span> = Mega stream,{' '}
             <span className="badge warn">amber</span> outline = has a warning, <span className="badge bad">red</span> outline = no host. TT = TikTok, SP = Shopee, TT+SP = both at once.
           </p>
-          <MonthCalendar year={m.year} month={m.month} streams={shown as CalStream[]}
+          <MonthCalendar year={m.year} month={m.month} streams={shown.filter(x => x.status !== 'cancelled') as CalStream[]}
             saleDays={Object.fromEntries(sales.map(s => [s.day, s.name]))}
             issues={issues} colors={calColors}
             hrefFor={sid => qs({ view: 'list', show: undefined, host: undefined, sort: undefined, dir: undefined, edit: String(sid) }) + '#s' + sid} />

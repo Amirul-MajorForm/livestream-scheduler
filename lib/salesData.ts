@@ -39,7 +39,8 @@ export async function loadMonthSales(monthId: number, runId: number | null, rate
   ]);
   const salesByKey = new Map(sales.map(s => [keyOf(s as never), s]));
   const used = new Set<string>();
-  const rows: SaleRow[] = streams.map(st => {
+  // A cancelled stream only shows here if sales were somehow entered for it.
+  const rows: SaleRow[] = streams.filter(st => st.status !== 'cancelled' || salesByKey.has(keyOf(st as never))).map(st => {
     const k = keyOf(st as never);
     const sale = salesByKey.get(k);
     if (sale) used.add(k);
