@@ -17,6 +17,7 @@ export interface SalesRowIn {
   host_name: string;
   brand: string;
   period: string;
+  sale: string;
   platform: string;
   confirmed: boolean;
   tt: string;
@@ -32,7 +33,7 @@ export interface SalesRowIn {
 }
 
 type Calc = { r: SalesRowIn; v: { tt: string; sp: string; pay: string; notes: string }; bad: boolean; entered: boolean; res: FeeResult | null };
-type SortKey = 'date' | 'host' | 'brand' | 'platform' | 'tt' | 'sp' | 'total' | 'gph' | 'rate' | 'fee' | 'pay' | 'notes';
+type SortKey = 'date' | 'host' | 'brand' | 'period' | 'platform' | 'tt' | 'sp' | 'total' | 'gph' | 'rate' | 'fee' | 'pay' | 'notes';
 
 const toNum = (x: string) => { const t = x.replace(/[$,\s]/g, ''); return t === '' ? null : Number(t); };
 const PAID = /^paid/i;
@@ -42,9 +43,9 @@ const platformOf = (p: string) => { const s = p.toLowerCase(); return s.includes
  * Sales entry for the month's published streams: filter, sort, tick rows for bulk payment status.
  * Fees and totals update as you type; Save stores every row (filtered-out rows stay in the form, hidden).
  */
-export interface SalesFilter { host: string; brand: string; platform: string; from: string; to: string; pay: string }
+export interface SalesFilter { host: string; brand: string; period: string; platform: string; from: string; to: string; pay: string }
 /** URL query keys for the filters, so a save brings you back to the same view. */
-export const FILTER_KEYS: Record<keyof SalesFilter, string> = { host: 'sh', brand: 'sb', platform: 'pf', from: 'df', to: 'dt', pay: 'ps' };
+export const FILTER_KEYS: Record<keyof SalesFilter, string> = { host: 'sh', brand: 'sb', period: 'pp', platform: 'pf', from: 'df', to: 'dt', pay: 'ps' };
 
 export default function SalesTable({ rows, monthId, returnTo, action, colors, initial }: {
   rows: SalesRowIn[];
@@ -82,6 +83,7 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
     const shown = calc.filter(({ r, v }) =>
       (!f.host || splitHosts(r.host_name).some(h => hostSel.includes(h)))
       && (!f.brand || brandSel.includes(r.brand))
+      && (!f.period || r.period === f.period)
       && (!f.platform || platformOf(r.platform) === f.platform)
       && (!f.from || r.date >= f.from) && (!f.to || r.date <= f.to)
       && (!f.pay || (f.pay === '-' ? !v.pay : f.pay === 'unpaid' ? !PAID.test(v.pay) : v.pay === f.pay)));
@@ -91,6 +93,7 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
         case 'date': return r.date + String(r.start_min).padStart(4, '0');
         case 'host': return r.host_name || null;
         case 'brand': return r.brand;
+        case 'period': return r.period + (r.sale ? ' ' + r.sale : '');
         case 'platform': return r.platform;
         case 'tt': return toNum(v.tt);
         case 'sp': return toNum(v.sp);
@@ -180,6 +183,9 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
           onChange={v => setF({ ...f, host: v.join(MULTI_SEP) })} />
         <MultiFilter label="Filter by brand" allLabel="All brands" noun="brands" value={brandSel} options={brands.map(b => ({ value: b, label: b }))}
           onChange={v => setF({ ...f, brand: v.join(MULTI_SEP) })} />
+        <select value={f.period} onChange={setFilter('period')} aria-label="Period">
+          <option value="">All periods</option><option value="BAU">BAU</option><option value="MEGA">Mega</option>
+        </select>
         <select value={f.platform} onChange={setFilter('platform')} aria-label="Platform">
           <option value="">All platforms</option><option value="tiktok">TikTok only</option><option value="shopee">Shopee only</option><option value="both">TikTok &amp; Shopee</option>
         </select>
@@ -189,7 +195,7 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
           <option value="">Any payment status</option><option value="unpaid">Not paid yet</option><option value="-">No status</option>
           {PAY_STATUSES.filter(Boolean).map(s => <option key={s}>{s}</option>)}
         </select>
-        {filtered && <button type="button" className="link" onClick={() => setF({ host: '', brand: '', platform: '', from: '', to: '', pay: '' })}>Clear filters</button>}
+        {filtered && <button type="button" className="link" onClick={() => setF({ host: '', brand: '', period: '', platform: '', from: '', to: '', pay: '' })}>Clear filters</button>}
         <span className="small muted">{visible.length} of {rows.length} streams</span>
       </div>
 
@@ -235,7 +241,7 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
             <tr>
               <th className="cb"><input type="checkbox" ref={allBox} checked={visible.length > 0 && selVisible.length === visible.length}
                 onChange={e => setSel(e.target.checked ? new Set(visible.map(c => c.r.id)) : new Set())} aria-label="Select all streams shown" /></th>
-              <Th k="date">Date &amp; time</Th><Th k="host">Host</Th><Th k="brand">Brand</Th><Th k="platform">Platform</Th>
+              <Th k="date">Date &amp; time</Th><Th k="host">Host</Th><Th k="brand">Brand</Th><Th k="period">Period</Th><Th k="platform">Platform</Th>
               <Th k="tt" num>TikTok GMV</Th><Th k="sp" num>Shopee GMV</Th><Th k="total" num>Total</Th>
               <Th k="gph" num tip="Total GMV per stream hour (per platform-hour for a both-platforms rate). Picks the tier.">GMV/h</Th>
               <Th k="rate">Rate</Th><Th k="fee" num>Talent fee</Th><Th k="pay">Payment</Th><Th k="notes">Notes</Th>
@@ -269,7 +275,10 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
                     {r.dateLabel} <span className="muted">{fmtRange(r.start_min, r.end_min)}</span>
                   </td>
                   <td className={r.host_name ? '' : 'muted'}>{r.host_name || 'No host'}</td>
-                  <td><BrandPill brand={r.brand} color={colors[r.brand]} />{r.period === 'MEGA' && <> <span className="badge mega">Mega</span></>}</td>
+                  <td><BrandPill brand={r.brand} color={colors[r.brand]} /></td>
+                  <td className="nw">{r.period === 'MEGA'
+                    ? <><span className="badge mega">Mega</span>{r.sale && <span className="small muted"> {r.sale}</span>}</>
+                    : <span className="badge">BAU</span>}</td>
                   <td><PlatformTag platform={r.platform} short /></td>
                   <td className="num">
                     <input name={'tt_' + r.id} value={v.tt} onChange={e => set(r.id, 'tt', e.target.value)} inputMode="decimal" className="w-money"
@@ -296,7 +305,7 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
                 </tr>
               );
             })}
-            {!visible.length && <tr><td colSpan={13} className="muted">No streams match these filters.</td></tr>}
+            {!visible.length && <tr><td colSpan={14} className="muted">No streams match these filters.</td></tr>}
           </tbody>
         </table>
       </div>

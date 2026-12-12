@@ -37,7 +37,7 @@ const TABS = [
 ] as const;
 const PLATFORMS = ['TikTok', 'Shopee', 'TikTok & Shopee'];
 
-type SP = { tab?: string; host?: string; sh?: string; sb?: string; pf?: string; df?: string; dt?: string; ps?: string; paste?: string; upload?: string; sort?: string; dir?: string; ok?: string; bad?: string; t?: string };
+type SP = { tab?: string; host?: string; sh?: string; sb?: string; pf?: string; pp?: string; df?: string; dt?: string; ps?: string; paste?: string; upload?: string; sort?: string; dir?: string; ok?: string; bad?: string; t?: string };
 
 export default async function MonthPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
   const { id } = await params;
@@ -604,8 +604,11 @@ async function SalesTab({ m, sp }: { m: MonthRow; sp: SP }) {
       </div>
     );
   }
-  const { rows, orphans } = await loadMonthSales(m.id, m.published_run_id);
+  const [{ rows, orphans }, saleDays] = await Promise.all([loadMonthSales(m.id, m.published_run_id),
+    query('SELECT name, day FROM sale_days WHERE month_id = $1', [m.id])]);
   const colors = await loadBrandColors(rows.map(r => r.brand));
+  // Mega streams imported from the sheet carry no sale name: take it from the sale day on that date.
+  const saleOnDay = new Map(saleDays.map(x => [Number(x.day), String(x.name)]));
   const returnTo = `/admin/months/${m.id}?tab=sales`;
 
   // Earnings per host and per brand (the whole month).
@@ -667,10 +670,10 @@ async function SalesTab({ m, sp }: { m: MonthRow; sp: SP }) {
       <SalesTable
         key={sp.t || 'sales'}
         monthId={m.id} returnTo={returnTo} action={saveSales} colors={colors}
-        initial={{ host: sp.sh || '', brand: sp.sb || '', platform: sp.pf || '', from: sp.df || '', to: sp.dt || '', pay: sp.ps || '' }}
+        initial={{ host: sp.sh || '', brand: sp.sb || '', period: sp.pp || '', platform: sp.pf || '', from: sp.df || '', to: sp.dt || '', pay: sp.ps || '' }}
         rows={rows.map(r => ({
           id: r.streamId!, date: r.date, dateLabel: fmtDate(r.date), start_min: r.start_min, end_min: r.end_min, host_name: r.host_name,
-          brand: r.brand, period: r.period, platform: r.platform, confirmed: r.status === 'confirmed',
+          brand: r.brand, period: r.period, sale: r.period === 'MEGA' ? r.sale || saleOnDay.get(Number(r.date.slice(8, 10))) || '' : '', platform: r.platform, confirmed: r.status === 'confirmed',
           tt: r.tiktok_gmv == null ? '' : String(r.tiktok_gmv), sp: r.shopee_gmv == null ? '' : String(r.shopee_gmv),
           pay: r.pay_status, notes: r.notes, group: r.group,
           recordedFee: r.recorded_fee, feeBlank: r.fee_blank, recLabel: r.rate_label, recTier: r.tier_recorded,
