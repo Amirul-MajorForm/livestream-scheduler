@@ -62,7 +62,8 @@ test('picks the most specific, newest valid rate', () => {
 test('stream type from platform text', () => {
   assert.equal(streamTypeOf('TikTok & Shopee'), 'dual');
   assert.equal(streamTypeOf('Shopee, TikTok'), 'dual');
-  assert.equal(streamTypeOf('Shopee'), 'single');
+  assert.equal(streamTypeOf('Shopee'), 'shopee');
+  assert.equal(streamTypeOf('TikTok'), 'tiktok');
 });
 
 test('shared streams: host names split for per-host shares', () => {

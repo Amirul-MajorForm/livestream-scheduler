@@ -18,7 +18,7 @@ interface Col {
 }
 
 const PERIODS: [string, string][] = [['BAU', 'BAU'], ['Mega', 'Mega'], ['All', 'All']];
-const TYPES: [string, string][] = [['any', 'Any'], ['single', 'One'], ['dual', 'Both']];
+const TYPES: [string, string][] = [['tiktok', 'TikTok'], ['shopee', 'Shopee'], ['dual', 'Both']];
 const METHODS: [string, string][] = [['base_comms', 'Base+comms'], ['split', 'Split']];
 const ACCOUNTS: [string, string][] = [['Brand', 'Brand'], ['Creator', 'Creator']];
 const ACTIVE: [string, string][] = [['on', 'On'], ['off', 'Off']];
@@ -28,7 +28,7 @@ const COLS: Col[] = [
   { key: 'label', label: 'Version', kind: 'text', width: 104 },
   { key: 'account', label: 'Account', kind: 'select', options: ACCOUNTS },
   { key: 'period', label: 'Period', kind: 'select', options: PERIODS },
-  { key: 'stream_type', label: 'Type', kind: 'select', options: TYPES, tip: 'Stream type this rate is for: One platform, Both at once (TikTok & Shopee), or Any' },
+  { key: 'stream_type', label: 'Type', kind: 'select', options: TYPES, tip: 'Platform this rate is for: TikTok, Shopee, or Both (the livestream ran on TikTok and Shopee at once)' },
   { key: 'method', label: 'Method', kind: 'select', options: METHODS },
   { key: 'tier', label: 'Tier', kind: 'text', width: 64 },
   { key: 'gmv_min', label: 'GMV/h from', kind: 'num', tip: 'Tier starts above this GMV per hour', width: 58 },

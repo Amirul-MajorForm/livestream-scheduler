@@ -3,8 +3,8 @@
  * "Talent Fee" formulas (rates from its Reference tab). Pure functions: used on the server and,
  * for live previews while typing, in the browser.
  *
- *   Pick the rate: same brand, period (BAU / Mega, or a rate for All), stream type (one platform
- *   = single, TikTok & Shopee = dual, or a rate for any), valid on the stream's date. The most
+ *   Pick the rate: same brand, period (BAU / Mega, or a rate for All), type by platform (TikTok =
+ *   tiktok, Shopee = shopee, TikTok & Shopee = dual "Both"), valid on the stream's date. The most
  *   specific match wins, then the latest start date.
  *   GMV / hour = total GMV / (hours x 2 for a dual rate, else hours).
  *   Tier: the first tier whose upper bound is at or above GMV / hour (no tiers = the single row).
@@ -18,7 +18,7 @@ export interface Rate {
   label: string;
   account: string;
   period: 'BAU' | 'Mega' | 'All';
-  stream_type: 'single' | 'dual' | 'any';
+  stream_type: 'tiktok' | 'shopee' | 'dual' | 'any'; // 'any': older rates only
   method: 'base_comms' | 'split';
   tier: string;
   gmv_min: number | null;
@@ -57,9 +57,9 @@ export interface FeeResult {
   recorded?: boolean;    // fee as recorded in the imported sheet
 }
 
-export const streamTypeOf = (platform: string): 'single' | 'dual' => {
+export const streamTypeOf = (platform: string): 'tiktok' | 'shopee' | 'dual' => {
   const p = platform.toLowerCase();
-  return p.includes('tiktok') && p.includes('shopee') ? 'dual' : 'single';
+  return p.includes('tiktok') && p.includes('shopee') ? 'dual' : p.includes('shopee') ? 'shopee' : 'tiktok';
 };
 const normPeriod = (p: string) => (p.toUpperCase() === 'MEGA' ? 'Mega' : p.toUpperCase() === 'BAU' ? 'BAU' : 'All');
 const key = (r: Rate) => `${r.label}|${r.period}|${r.stream_type}|${r.valid_from || ''}`;

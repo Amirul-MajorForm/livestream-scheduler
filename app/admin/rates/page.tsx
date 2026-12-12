@@ -8,7 +8,7 @@ import { loadBrandColors } from '@/lib/brandPalette';
 import { addRate, updateRate, duplicateRate, removeRate, importRates } from '../actions';
 
 const PERIODS = ['BAU', 'Mega', 'All'];
-const TYPES: [string, string][] = [['any', 'Any'], ['single', 'One'], ['dual', 'Both']];
+const TYPES: [string, string][] = [['tiktok', 'TikTok'], ['shopee', 'Shopee'], ['dual', 'Both']];
 
 export default async function RatesPage({ searchParams }: { searchParams: Promise<{ brand?: string; view?: string; ok?: string; bad?: string; t?: string }> }) {
   const sp = await searchParams;
@@ -38,7 +38,7 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
       <details className="card">
         <summary><strong>How a fee is worked out</strong></summary>
         <ol className="small" style={{ margin: '8px 0 0', paddingLeft: 18 }}>
-          <li><strong>Pick the rate:</strong> same brand; period BAU or Mega (or a rate for <em>All</em>); platform: one platform, both (TikTok &amp; Shopee at once), or a rate for any; and the stream&rsquo;s date inside <em>valid from / to</em>. The most specific rate wins, then the newest.</li>
+          <li><strong>Pick the rate:</strong> same brand; period BAU or Mega (or a rate for <em>All</em>); type: <em>TikTok</em>, <em>Shopee</em>, or <em>Both</em> for a livestream run on TikTok and Shopee at once (its hours count twice for GMV per hour); and the stream&rsquo;s date inside <em>valid from / to</em>. The most specific rate wins, then the newest.</li>
           <li><strong>GMV per hour</strong> = total GMV &divide; hours (&divide; hours &times; 2 for a both-platforms rate).</li>
           <li><strong>Tier</strong> (Dettol, Durex): the first tier whose &ldquo;to&rdquo; is at or above the GMV per hour. Leave the tier blank for brands without tiers.</li>
           <li><strong>Base + comms:</strong> base per hour &times; hours + comms % &times; total GMV.<br />
@@ -71,7 +71,7 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
           </div>
           <div className="form-row" style={{ marginTop: 8 }}>
             <label className="field">Period<select name="period" defaultValue="All">{PERIODS.map(p => <option key={p}>{p}</option>)}</select></label>
-            <label className="field">Platform<select name="stream_type" defaultValue="any">{TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+            <label className="field">Platform<select name="stream_type" defaultValue="tiktok">{TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
             <label className="field">Method<select name="method"><option value="base_comms">Base + comms</option><option value="split">Split comms (per platform)</option></select></label>
             <label className="field">Tier<input name="tier" placeholder="blank = no tiers" /></label>
           </div>

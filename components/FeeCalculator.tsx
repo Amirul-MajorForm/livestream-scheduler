@@ -31,7 +31,7 @@ export default function FeeCalculator({ rates, brands }: { rates: Rate[]; brands
       <div className="calc-out">
         {!r ? <span className="badge bad">No rate</span> : (
           <>
-            <div><span className="lab">Rate</span>{r.label || 'Unnamed'}{r.tier ? ' · ' + r.tier : ''} <span className="muted small">({r.period}, {r.stream_type === 'any' ? 'any platform' : r.stream_type === 'dual' ? 'both platforms' : 'one platform'})</span></div>
+            <div><span className="lab">Rate</span>{r.label || 'Unnamed'}{r.tier ? ' · ' + r.tier : ''} <span className="muted small">({r.period}, {r.stream_type === 'any' ? 'any platform' : r.stream_type === 'dual' ? 'both platforms' : r.stream_type === 'shopee' ? 'Shopee' : 'TikTok'})</span></div>
             <div><span className="lab">GMV / hour</span>{money(res.gmvPerHour)}{r.stream_type === 'dual' ? <span className="muted small"> (hours counted twice for a dual stream)</span> : null}</div>
             <div><span className="lab">Worked out</span>
               {r.method === 'split'

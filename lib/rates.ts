@@ -94,11 +94,14 @@ export async function readRatesWorkbook(buf: ArrayBuffer, appBrands: string[] = 
     const tier = str(r['tier']);
     const d = dates.get(brand.toLowerCase() + '|' + label);
     if (!d) inactive.add(`${appName(brand)} ${label}`);
-    rates.push({
+    // The sheet says single (either platform), dual (both at once) or exception (any): one row per platform here.
+    const types: NewRate['stream_type'][] = platform === 'dual' ? ['dual'] : platform === 'tiktok' ? ['tiktok'] : platform === 'shopee' ? ['shopee']
+      : platform === 'single' ? ['tiktok', 'shopee'] : ['tiktok', 'shopee', 'dual'];
+    for (const stream_type of types) rates.push({
       brand: appName(brand), label,
       account: str(r['account']) || 'Brand',
       period: periodRaw === 'bau' ? 'BAU' : periodRaw === 'mega' ? 'Mega' : 'All',
-      stream_type: platform === 'dual' ? 'dual' : platform === 'single' ? 'single' : 'any',
+      stream_type,
       method: split ? 'split' : 'base_comms',
       tier: tier && tier.toUpperCase() !== 'NA' ? tier : '',
       gmv_min: num(r['lower gmv / hour']),

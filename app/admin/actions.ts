@@ -865,7 +865,7 @@ function rateFromForm(f: FormData) {
   const r = {
     brand: s(f, 'brand'), label: s(f, 'label'), account: s(f, 'account') || 'Brand',
     period: ['BAU', 'Mega', 'All'].includes(s(f, 'period')) ? s(f, 'period') : 'All',
-    stream_type: ['single', 'dual', 'any'].includes(s(f, 'stream_type')) ? s(f, 'stream_type') : 'any',
+    stream_type: ['tiktok', 'shopee', 'dual'].includes(s(f, 'stream_type')) ? s(f, 'stream_type') : 'tiktok',
     method: s(f, 'method') === 'split' ? 'split' : 'base_comms',
     tier: s(f, 'tier'),
     gmv_min: numOrNull('gmv_min'), gmv_max: numOrNull('gmv_max'),
