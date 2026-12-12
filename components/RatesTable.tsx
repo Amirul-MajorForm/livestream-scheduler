@@ -28,7 +28,7 @@ const COLS: Col[] = [
   { key: 'label', label: 'Version', kind: 'text', width: 104 },
   { key: 'account', label: 'Account', kind: 'select', options: ACCOUNTS },
   { key: 'period', label: 'Period', kind: 'select', options: PERIODS },
-  { key: 'stream_type', label: 'Type', kind: 'select', options: TYPES, tip: 'Platform this rate is for: TikTok, Shopee, or Both (the livestream ran on TikTok and Shopee at once)' },
+  { key: 'stream_type', label: 'Type', kind: 'select', options: TYPES, tip: 'Platform this rate is for: TikTok, Shopee, or Both. Both also covers TikTok-only and Shopee-only streams, unless that brand has a TikTok or Shopee rate for them.' },
   { key: 'method', label: 'Method', kind: 'select', options: METHODS },
   { key: 'tier', label: 'Tier', kind: 'text', width: 64 },
   { key: 'gmv_min', label: 'GMV/h from', kind: 'num', tip: 'Tier starts above this GMV per hour', width: 58 },

@@ -3,10 +3,11 @@
  * "Talent Fee" formulas (rates from its Reference tab). Pure functions: used on the server and,
  * for live previews while typing, in the browser.
  *
- *   Pick the rate: same brand, period (BAU / Mega, or a rate for All), type by platform (TikTok =
- *   tiktok, Shopee = shopee, TikTok & Shopee = dual "Both"), valid on the stream's date. The most
- *   specific match wins, then the latest start date.
- *   GMV / hour = total GMV / (hours x 2 for a dual rate, else hours).
+ *   Pick the rate: same brand, period (BAU / Mega, or a rate for All), type by platform, valid on
+ *   the stream's date. A TikTok rate covers TikTok streams, a Shopee rate Shopee streams, and a
+ *   Both rate covers every stream (TikTok, Shopee, or TikTok & Shopee at once). The most specific
+ *   match wins (period first, then a TikTok / Shopee rate over Both), then the latest start date.
+ *   GMV / hour = total GMV / (hours x 2 for a TikTok & Shopee stream on a Both rate, else hours).
  *   Tier: the first tier whose upper bound is at or above GMV / hour (no tiers = the single row).
  *   Fee:   base + comms: (base per hour x hours + total comms x total GMV) x (1 - agency comms)
  *          split comms:  (TikTok comms x TikTok GMV + Shopee comms x Shopee GMV) x (1 - agency comms)
@@ -69,7 +70,7 @@ export function rateGroupFor(rates: Rate[], s: Pick<SaleInput, 'date' | 'brand' 
   const brand = s.brand.trim().toLowerCase(), period = normPeriod(s.period), type = streamTypeOf(s.platform);
   const ok = rates.filter(r => r.active && r.brand.trim().toLowerCase() === brand
     && (r.period === period || r.period === 'All')
-    && (r.stream_type === type || r.stream_type === 'any')
+    && (r.stream_type === type || r.stream_type === 'dual' || r.stream_type === 'any')
     && (!r.valid_from || r.valid_from <= s.date) && (!r.valid_to || r.valid_to >= s.date));
   if (!ok.length) return [];
   const score = (r: Rate) => (r.period === period ? 2 : 0) + (r.stream_type === type ? 1 : 0);
@@ -114,7 +115,7 @@ export function computeFee(group: Rate[], s: SaleInput): FeeResult {
   const hours = Math.max(0, s.end_min - s.start_min) / 60;
   const tt = s.tiktok_gmv ?? 0, sp = s.shopee_gmv ?? 0, totalGmv = tt + sp;
   if (!group.length) return { rate: null, hours, totalGmv, gmvPerHour: null, gross: null, agency: null, fee: null, reason: 'No rate for this brand, period and platform on this date' };
-  const divisor = hours * (group[0].stream_type === 'dual' ? 2 : 1);
+  const divisor = hours * (group[0].stream_type === 'dual' && streamTypeOf(s.platform) === 'dual' ? 2 : 1);
   const gmvPerHour = divisor ? totalGmv / divisor : 0;
   const rate = pickTier(group, gmvPerHour)!;
   const gross = rate.method === 'split'

@@ -38,7 +38,7 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
       <details className="card">
         <summary><strong>How a fee is worked out</strong></summary>
         <ol className="small" style={{ margin: '8px 0 0', paddingLeft: 18 }}>
-          <li><strong>Pick the rate:</strong> same brand; period BAU or Mega (or a rate for <em>All</em>); type: <em>TikTok</em>, <em>Shopee</em>, or <em>Both</em> for a livestream run on TikTok and Shopee at once (its hours count twice for GMV per hour); and the stream&rsquo;s date inside <em>valid from / to</em>. The most specific rate wins, then the newest.</li>
+          <li><strong>Pick the rate:</strong> same brand; period BAU or Mega (or a rate for <em>All</em>); type: a <em>TikTok</em> rate covers TikTok streams, a <em>Shopee</em> rate Shopee streams, and a <em>Both</em> rate covers all of them, including a livestream run on TikTok and Shopee at once (whose hours count twice for GMV per hour). A TikTok or Shopee rate wins over Both where there is one; and the stream&rsquo;s date inside <em>valid from / to</em>. The most specific rate wins, then the newest.</li>
           <li><strong>GMV per hour</strong> = total GMV &divide; hours (&divide; hours &times; 2 for a both-platforms rate).</li>
           <li><strong>Tier</strong> (Dettol, Durex): the first tier whose &ldquo;to&rdquo; is at or above the GMV per hour. Leave the tier blank for brands without tiers.</li>
           <li><strong>Base + comms:</strong> base per hour &times; hours + comms % &times; total GMV.<br />

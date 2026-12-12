@@ -35,8 +35,13 @@ test('tiers by GMV per hour; dual streams count hours twice', () => {
   assert.equal(r.fee, 92.33);                    // (18 x 2 + 11% x 721.89) x 0.8
   assert.equal(fee(rates, { ...s, tiktok_gmv: 124, shopee_gmv: 0 }).rate?.tier, 'Tier 1');
   assert.equal(fee(rates, { ...s, tiktok_gmv: 1000, shopee_gmv: 0 }).rate?.tier, 'Tier 3');
-  // single-platform stream: no dual rate applies
-  assert.equal(fee(rates, { ...s, platform: 'Shopee' }).fee, null);
+  // a Both rate also covers a one-platform stream, with hours counted once
+  const one = fee(rates, { ...s, platform: 'Shopee', tiktok_gmv: 0, shopee_gmv: 300 });
+  assert.equal(one.gmvPerHour, 150);              // 300 / 2 h
+  assert.equal(one.rate?.tier, 'Tier 2');
+  // ...but a TikTok / Shopee rate for the same period wins over Both
+  const own = fee([...rates, R({ stream_type: 'shopee', period: 'BAU', label: 'SP', base_per_hour: 5, total_comms: 0 })], { ...s, platform: 'Shopee' });
+  assert.equal(own.rate?.label, 'SP');
 });
 
 test('split comms per platform', () => {
