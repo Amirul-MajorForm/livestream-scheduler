@@ -20,7 +20,7 @@ import BrandPill from '@/components/BrandPill';
 import { loadBrandColors } from '@/lib/brandPalette';
 import { BRAND_PALETTE } from '@/lib/colors';
 import { loadMonthSales, hasSales, missingRate, type SaleRow } from '@/lib/salesData';
-import { money, splitHosts } from '@/lib/earnings';
+import { money, splitHosts, whyNoRate } from '@/lib/earnings';
 import {
   updateMonthRules, addSaleDay, deleteSaleDay, addCommitment, updateCommitmentQty, deleteCommitment,
   saveSales, removeSale,
@@ -604,7 +604,7 @@ async function SalesTab({ m, sp }: { m: MonthRow; sp: SP }) {
       </div>
     );
   }
-  const [{ rows, orphans }, saleDays] = await Promise.all([loadMonthSales(m.id, m.published_run_id),
+  const [{ rows, orphans, rates }, saleDays] = await Promise.all([loadMonthSales(m.id, m.published_run_id),
     query('SELECT name, day FROM sale_days WHERE month_id = $1', [m.id])]);
   const colors = await loadBrandColors(rows.map(r => r.brand));
   // Mega streams imported from the sheet carry no sale name: take it from the sale day on that date.
@@ -677,6 +677,7 @@ async function SalesTab({ m, sp }: { m: MonthRow; sp: SP }) {
           tt: r.tiktok_gmv == null ? '' : String(r.tiktok_gmv), sp: r.shopee_gmv == null ? '' : String(r.shopee_gmv),
           pay: r.pay_status, notes: r.notes, group: r.group,
           recordedFee: r.recorded_fee, feeBlank: r.fee_blank, recLabel: r.rate_label, recTier: r.tier_recorded,
+          noRate: r.group.length ? undefined : whyNoRate(rates, r),
         }))} />
 
       <h2>Earnings by host</h2>

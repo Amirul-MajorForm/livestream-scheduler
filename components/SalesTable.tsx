@@ -30,6 +30,8 @@ export interface SalesRowIn {
   feeBlank: boolean;
   recLabel: string;
   recTier: string;
+  /** Why no rate applies (when none does). */
+  noRate?: string;
 }
 
 type Calc = { r: SalesRowIn; v: { tt: string; sp: string; pay: string; notes: string }; bad: boolean; entered: boolean; res: FeeResult | null };
@@ -263,7 +265,7 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
                 rate.method === 'split'
                   ? `${pctLabel(rate.tiktok_comms)} of TikTok + ${pctLabel(rate.shopee_comms)} of Shopee`
                   : `${money(rate.base_per_hour)}/h × ${res!.hours} h + ${pctLabel(rate.total_comms)} of GMV`,
-              ].join('\n') : 'No rate:\nNo payment rate matches this brand, period, platform and date.';
+              ].join('\n') : 'No rate:\n' + (r.noRate || 'No payment rate matches this brand, period, platform and date.');
               return (
                 <tr key={r.id} hidden={hidden} className={(newDay ? 'day-start ' : '') + (bad ? 'up-bad' : '')}>
                   <td className="cb">

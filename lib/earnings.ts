@@ -133,3 +133,19 @@ export const pctLabel = (x: number) => `${Math.round(x * 10000) / 100}%`;
 export const splitHosts = (name: string) => (name || '').split(/\s*(?:,|&|\/|\+|\band\b)\s*/i).map(x => x.trim()).filter(Boolean);
 
 export const PAY_STATUSES = ['', 'Invoice Pending', 'Invoice Sent', 'Paid to Host, Pending Payment From Brand', 'Paid'] as const;
+
+const dShort = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'UTC' });
+
+/** Why no rate applies to this stream, in plain words, so "No rate" says what to fix. */
+export function whyNoRate(rates: Rate[], s: Pick<SaleInput, 'date' | 'brand' | 'period' | 'platform'>): string {
+  const brand = s.brand.trim().toLowerCase(), period = normPeriod(s.period), type = streamTypeOf(s.platform);
+  const own = rates.filter(r => r.brand.trim().toLowerCase() === brand);
+  if (!own.length) return `${s.brand} has no payment rates yet. Add one under Payment rates.`;
+  const fits = own.filter(r => (r.period === period || r.period === 'All') && (r.stream_type === type || r.stream_type === 'dual' || r.stream_type === 'any'));
+  const typeLabel = type === 'dual' ? 'TikTok & Shopee' : type === 'shopee' ? 'Shopee' : 'TikTok';
+  if (!fits.length) return `${s.brand} has no ${period === 'All' ? '' : period + ' '}rate for ${typeLabel}${type === 'dual' ? ' (needs a Both rate)' : ''}. Add one under Payment rates.`;
+  const on = fits.filter(r => r.active);
+  if (!on.length) return `The matching ${s.brand} rates (${[...new Set(fits.map(r => r.label))].join(', ')}) are switched off. Turn one on under Payment rates.`;
+  const spans = [...new Set(on.map(r => `${r.label}: ${r.valid_from ? dShort(r.valid_from) : 'any date'} to ${r.valid_to ? dShort(r.valid_to) : 'no end'}`))];
+  return `No ${s.brand} rate covers ${dShort(s.date)}. Its rates run:\n${spans.join('\n')}\nAdd a newer version, or extend "Valid to", under Payment rates.`;
+}
