@@ -6,7 +6,8 @@ import { query, one } from '@/lib/db';
 /**
  * Ops only: quick edits from the Hosts grid.
  * Body { brandId, level: 'preferred' | 'regular' | 'excluded' } sets one brand preference;
- * body { active: boolean } switches the host on or off for scheduling.
+ * body { active: boolean } switches the host on or off for scheduling;
+ * body { rooms: string[] } sets the rooms the host can use (all rooms is stored as "no limit").
  */
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getUser();
@@ -18,6 +19,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   if (typeof body.active === 'boolean') {
     await query('UPDATE hosts SET active = $2 WHERE id = $1', [hostId, body.active]);
+  } else if (Array.isArray(body.rooms)) {
+    const all = (await query('SELECT name FROM rooms')).map(r => r.name as string);
+    const wanted = all.filter(r => body.rooms.some((x: unknown) => String(x).toLowerCase() === r.toLowerCase()));
+    if (!wanted.length) return NextResponse.json({ error: 'Pick at least one room' }, { status: 400 });
+    await query('UPDATE hosts SET allowed_rooms = $2 WHERE id = $1', [hostId, wanted.length === all.length ? null : wanted]);
   } else if (body.brandId && ['preferred', 'regular', 'excluded'].includes(body.level)) {
     const brand = await one('SELECT id FROM brands WHERE id = $1', [Number(body.brandId)]);
     if (!brand) return NextResponse.json({ error: 'Brand not found' }, { status: 404 });

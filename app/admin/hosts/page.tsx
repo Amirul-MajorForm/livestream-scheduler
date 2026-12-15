@@ -5,13 +5,14 @@ import HostMatrix from '@/components/HostMatrix';
 import { readSort, sortRows } from '@/components/SortHeader';
 import { createHost, importHostContacts } from '../actions';
 
-export default async function HostsPage({ searchParams }: { searchParams: Promise<{ ok?: string; bad?: string; sort?: string; dir?: string }> }) {
+export default async function HostsPage({ searchParams }: { searchParams: Promise<{ ok?: string; bad?: string; sort?: string; dir?: string; view?: string }> }) {
   const sp = await searchParams;
-  const [hostRows, brands, prefs, users] = await Promise.all([
+  const [hostRows, brands, prefs, users, rooms] = await Promise.all([
     query('SELECT * FROM hosts ORDER BY active DESC, name'),
     query('SELECT id, name FROM brands ORDER BY sort_order, name'),
     query('SELECT host_id, brand_id, level FROM host_brand_prefs'),
     query("SELECT host_id, email FROM users WHERE role = 'host'"),
+    query('SELECT name, status FROM rooms ORDER BY sort_order, id'),
   ]);
   const login = new Map(users.map(u => [u.host_id, u.email]));
   const { sort, dir } = readSort(sp, ['host', 'status', 'login', 'max', 'pct'], 'host');
@@ -29,8 +30,8 @@ export default async function HostsPage({ searchParams }: { searchParams: Promis
         <div>
           <h1>Hosts</h1>
           <p className="muted">
-            Change a brand cell to <strong>P</strong> (Preferred), <strong>R</strong> (Regular) or <strong>&ndash;</strong> (Excluded, never scheduled),
-            or a host&rsquo;s <strong>Status</strong>, then press <strong>Save</strong>. Changed cells are outlined until saved. Click a name for caps, platforms, rooms and login.
+            Switch between <strong>Brands</strong> and <strong>Rooms</strong> above the grid. In Brands, set a cell to <strong>P</strong> (Preferred), <strong>R</strong> (Regular) or <strong>&ndash;</strong> (Excluded, never scheduled).
+            In Rooms, click a cell to allow (<strong>&#10003;</strong>) or block (<strong>&ndash;</strong>) that room for the host. Then press <strong>Save</strong>. Changed cells are outlined until saved. Click a name for caps, platforms and login.
           </p>
         </div>
         <form action={createHost} className="inline">
@@ -60,11 +61,13 @@ export default async function HostsPage({ searchParams }: { searchParams: Promis
         );
       })()}
       <HostMatrix
-        sort={sort} dir={dir}
+        sort={sort} dir={dir} view={sp.view === 'rooms' ? 'rooms' : 'brands'}
+        rooms={rooms.map(r => ({ name: r.name, status: r.status }))}
         brands={brands.map(b => ({ id: b.id, name: b.name }))}
         prefs={Object.fromEntries(prefs.map(p => [p.host_id + '|' + p.brand_id, p.level]))}
         hosts={hosts.map(h => ({
-          id: h.id, name: h.name, active: h.active, login: login.get(h.id) ?? null,
+          id: h.id, name: h.name, active: h.active,
+          rooms: h.allowed_rooms && h.allowed_rooms.length ? rooms.filter(r => h.allowed_rooms.some((a: string) => a.toLowerCase() === r.name.toLowerCase())).map(r => r.name) : rooms.map(r => r.name), login: login.get(h.id) ?? null,
           maxStreams: h.max_streams_month, maxBrandPct: pct(h.max_brand_pct), platforms: h.platforms,
           needsSetup: h.max_streams_month == null || !h.max_brand_pct || !h.platforms,
         }))}
