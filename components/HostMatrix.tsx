@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import SortHeader from './SortHeader';
 
@@ -21,8 +21,8 @@ const LEVEL_LABEL: Record<Level, string> = { preferred: 'P', regular: 'R', exclu
 const LEVEL_NAME: Record<Level, string> = { preferred: 'Preferred', regular: 'Regular', excluded: 'Excluded (never scheduled)' };
 
 /**
- * Hosts grid with in-place editing: each brand cell and the Active column are dropdowns that save
- * immediately. Headers (and the host column) stay visible while scrolling.
+ * Hosts grid with in-place editing: each brand cell and the Status column are dropdowns. Changes
+ * are highlighted and saved together with Save (or thrown away with Discard). Headers (and the host column) stay visible while scrolling.
  */
 export default function HostMatrix({ hosts, brands, prefs, sort, dir }: {
   hosts: MatrixHost[];
@@ -31,42 +31,68 @@ export default function HostMatrix({ hosts, brands, prefs, sort, dir }: {
   sort: string;
   dir: 'asc' | 'desc';
 }) {
+  // Saved values (what the server has) and the edits made since, saved together with Save.
+  const [savedLevels, setSavedLevels] = useState(prefs);
+  const [savedActive, setSavedActive] = useState<Record<number, boolean>>(() => Object.fromEntries(hosts.map(h => [h.id, h.active])));
   const [levels, setLevels] = useState(prefs);
-  const [active, setActive] = useState<Record<number, boolean>>(() => Object.fromEntries(hosts.map(h => [h.id, h.active])));
-  const [saving, setSaving] = useState<Record<string, 'saving' | 'saved' | 'error'>>({});
-  const [error, setError] = useState<string | null>(null);
+  const [active, setActive] = useState(savedActive);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null);
 
-  async function patch(hostId: number, key: string, body: object, undo: () => void) {
-    setSaving(s => ({ ...s, [key]: 'saving' }));
-    setError(null);
-    try {
-      const res = await fetch(`/api/hosts/${hostId}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-      const out = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(out.error || 'Could not save');
-      setSaving(s => ({ ...s, [key]: 'saved' }));
-      setTimeout(() => setSaving(s => { const n = { ...s }; if (n[key] === 'saved') delete n[key]; return n; }), 1200);
-    } catch (e) {
-      undo();
-      setSaving(s => ({ ...s, [key]: 'error' }));
-      setError((e as Error).message + '. The change was undone.');
+  const changedLevels = Object.keys(levels).filter(k => (levels[k] || 'excluded') !== (savedLevels[k] || 'excluded'));
+  const changedActive = Object.keys(active).map(Number).filter(id => active[id] !== savedActive[id]);
+  const dirty = changedLevels.length + changedActive.length;
+
+  // Warn before leaving the page with unsaved changes.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  const setLevel = (hostId: number, brandId: number, level: Level) => { setMsg(null); setLevels(l => ({ ...l, [hostId + '|' + brandId]: level })); };
+  const setHostActive = (hostId: number, value: boolean) => { setMsg(null); setActive(a => ({ ...a, [hostId]: value })); };
+  const discard = () => { setLevels(savedLevels); setActive(savedActive); setMsg(null); };
+
+  async function save() {
+    setBusy(true); setMsg(null);
+    const jobs: { hostId: number; body: object; done: () => void }[] = [
+      ...changedActive.map(id => ({ hostId: id, body: { active: active[id] }, done: () => setSavedActive(a => ({ ...a, [id]: active[id] })) })),
+      ...changedLevels.map(k => {
+        const [hostId, brandId] = k.split('|').map(Number);
+        return { hostId, body: { brandId, level: levels[k] }, done: () => setSavedLevels(l => ({ ...l, [k]: levels[k] })) };
+      }),
+    ];
+    let ok = 0; const errors: string[] = [];
+    for (const j of jobs) {
+      try {
+        const res = await fetch(`/api/hosts/${j.hostId}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(j.body) });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(out.error || 'Could not save');
+        j.done(); ok++;
+      } catch (e) { errors.push((hosts.find(h => h.id === j.hostId)?.name || 'Host') + ': ' + (e as Error).message); }
     }
+    setBusy(false);
+    setMsg(errors.length
+      ? { kind: 'bad', text: `Saved ${ok} of ${jobs.length} changes. Not saved: ${errors.slice(0, 3).join('; ')}${errors.length > 3 ? '…' : ''}` }
+      : { kind: 'ok', text: `Saved ${ok} change${ok === 1 ? '' : 's'}.` });
   }
 
-  const setLevel = (hostId: number, brandId: number, level: Level) => {
-    const key = hostId + '|' + brandId;
-    const prev = levels[key] || 'excluded';
-    setLevels(l => ({ ...l, [key]: level }));
-    patch(hostId, key, { brandId, level }, () => setLevels(l => ({ ...l, [key]: prev })));
-  };
-  const setHostActive = (hostId: number, value: boolean) => {
-    const prev = active[hostId];
-    setActive(a => ({ ...a, [hostId]: value }));
-    patch(hostId, 'active|' + hostId, { active: value }, () => setActive(a => ({ ...a, [hostId]: prev })));
-  };
+  const bar = (
+    <div className={'matrix-save' + (dirty ? ' dirty' : '')} role="region" aria-label="Save host changes">
+      <span className="small">
+        {dirty ? <strong>{dirty} unsaved change{dirty === 1 ? '' : 's'}</strong> : msg ? null : <span className="muted">No unsaved changes</span>}
+        {msg && <span className={msg.kind === 'ok' ? 'ok-text' : 'bad-text'}> {msg.text}</span>}
+      </span>
+      {dirty > 0 && <button type="button" className="link" onClick={discard} disabled={busy}>Discard</button>}
+      <button type="button" className="primary" onClick={save} disabled={!dirty || busy}>{busy ? 'Saving…' : 'Save'}</button>
+    </div>
+  );
 
   return (
     <>
-      {error && <div className="notice bad">{error}</div>}
+      {bar}
       <div className="table-wrap sticky-matrix" data-tour="hosts-table">
         <table className="matrix hosts-matrix">
           <thead>
@@ -83,7 +109,7 @@ export default function HostMatrix({ hosts, brands, prefs, sort, dir }: {
           <tbody>
             {hosts.map((h, idx) => {
               const on = active[h.id];
-              const st = saving['active|' + h.id];
+              const st = on !== savedActive[h.id] ? 'dirty' : '';
               return (
                 <tr key={h.id} className={on ? undefined : 'row-inactive'}>
                   <td className="h sticky-col">
@@ -106,7 +132,7 @@ export default function HostMatrix({ hosts, brands, prefs, sort, dir }: {
                   {brands.map(b => {
                     const key = h.id + '|' + b.id;
                     const lv: Level = levels[key] || 'excluded';
-                    const s = saving[key];
+                    const s = lv !== (savedLevels[key] || 'excluded') ? 'dirty' : '';
                     return (
                       <td key={b.id} className={'pref-cell ' + lv + (s ? ' ' + s : '')}>
                         <select value={lv} aria-label={`${h.name} for ${b.name}`} title={`${h.name} · ${b.name}: ${LEVEL_NAME[lv]}`}
@@ -122,6 +148,7 @@ export default function HostMatrix({ hosts, brands, prefs, sort, dir }: {
           </tbody>
         </table>
       </div>
+      {bar}
     </>
   );
 }

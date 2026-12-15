@@ -504,6 +504,37 @@ export function runScheduler(input: SchedulerInput): SchedulerResult {
     if (p.commitmentId != null)
       lockedState.byCommit.set(p.commitmentId, get(lockedState.byCommit, p.commitmentId) + 1);
   });
+  // A pre-planned booking (not yet confirmed) for a commitment that is already full is left out:
+  // usually it's the same stream before it was moved in the published version (now confirmed at
+  // its new time), and keeping both would over-schedule that brand and use up hosts and rooms the
+  // other brands need. Confirmed streams, and bookings for campaigns with no commitment, are kept.
+  {
+    const isConfirmed = (p: Placement) => p.source!.startsWith('Confirmed ');
+    const commitFor = (p: Placement) => commitments.filter(c => norm(c.brand) === norm(p.brand) &&
+      parsePlatforms(c.platform) && parsePlatforms(p.platform) && platformKey(c.platform) === platformKey(p.platform) &&
+      c.period === p.period && matches(c, grid[cell(p.day, 0)]));
+    const drop = preplanned.filter(p => {
+      if (p.commitmentId != null || isConfirmed(p)) return false;
+      const cs = commitFor(p);
+      if (!cs.length) return false;
+      if (!p.host) {
+        // Unhosted: keep it while a matching commitment still has room (and count it there).
+        const open = cs.find(c => matched[c.id] < c.qty);
+        if (open) { matched[open.id]++; return false; }
+      }
+      return true;
+    });
+    if (drop.length) {
+      const gone = new Set(drop.map(p => p.source));
+      for (let i = warnings.length - 1; i >= 0; i--) if ([...gone].some(s => String(warnings[i]).startsWith(s + ':'))) warnings.splice(i, 1);
+      drop.forEach(p => {
+        remove(lockedState, p);
+        preplanned.splice(preplanned.indexOf(p), 1);
+        warnings.push(p.source + ': LEFT OUT: ' + p.brand + '\u2019s ' + (p.period || '').toUpperCase() + ' ' + p.platform +
+          ' commitment is already filled (by confirmed streams or other bookings), so this pre-planned booking would be extra. Confirm it in the schedule, or raise the commitment, to keep it.');
+      });
+    }
+  }
   const extraPreplanned = preplanned.filter(p => p.host && p.commitmentId == null);
   const unhostedPreplanned = preplanned.filter(p => !p.host);
   extraPreplanned.forEach(p => warnings.push(p.source + ': EXTRA CONFIRMED STREAM beyond matched commitments; retained in schedule.'));

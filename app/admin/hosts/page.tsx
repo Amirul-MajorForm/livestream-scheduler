@@ -30,7 +30,7 @@ export default async function HostsPage({ searchParams }: { searchParams: Promis
           <h1>Hosts</h1>
           <p className="muted">
             Change a brand cell to <strong>P</strong> (Preferred), <strong>R</strong> (Regular) or <strong>&ndash;</strong> (Excluded, never scheduled),
-            or a host&rsquo;s <strong>Status</strong>: changes save straight away. Click a name for caps, platforms, rooms and login.
+            or a host&rsquo;s <strong>Status</strong>, then press <strong>Save</strong>. Changed cells are outlined until saved. Click a name for caps, platforms, rooms and login.
           </p>
         </div>
         <form action={createHost} className="inline">

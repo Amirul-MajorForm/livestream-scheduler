@@ -198,3 +198,19 @@ test('rules: max per day, Friday never, no female 10PM-12MN', () => {
   assert.ok(r.streams.every(s => new Date(2026, 11, s.day).getDay() !== 5 || s.period === 'MEGA'));
   assert.ok(r.streams.every(s => s.start !== 22 * 60));
 });
+
+test('a pre-planned booking for an already-full commitment is left out; confirmed streams and campaigns without a commitment are kept', () => {
+  const r = runScheduler(base({
+    commitments: [{ id: 0, brand: 'Alpha', period: 'bau', sale: '-', platform: 'TikTok', qty: 1, priority: 1 }],
+    preplanned: [
+      { day: 9, start: 12 * 60, end: 14 * 60, host: 'Ann', brand: 'Alpha', period: 'bau', sale: '', platform: 'TikTok', room: '', source: 'Confirmed Alpha 9 Dec 12:00' },
+      // the same stream before it was moved: the commitment is already filled by the confirmed one
+      { day: 8, start: 12 * 60, end: 14 * 60, host: 'Ann', brand: 'Alpha', period: 'bau', sale: '', platform: 'TikTok', room: '', source: 'Pre-planned Alpha 8 Dec 12:00' },
+      // no commitment for Beta at all: an intended extra, kept
+      { day: 10, start: 12 * 60, end: 14 * 60, host: 'Bea', brand: 'Beta', period: 'bau', sale: '', platform: 'Shopee', room: '', source: 'Pre-planned Beta 10 Dec 12:00' },
+    ],
+  }));
+  assert.ok(r.ok, r.message);
+  assert.deepEqual(r.streams.map(s => s.source).sort(), ['Confirmed Alpha 9 Dec 12:00', 'Pre-planned Beta 10 Dec 12:00']);
+  assert.ok(r.warnings.some(w => w.startsWith('Pre-planned Alpha 8 Dec 12:00: LEFT OUT')));
+});
