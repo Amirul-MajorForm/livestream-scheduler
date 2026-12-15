@@ -441,8 +441,8 @@ a.cal-item.branded:hover { filter: brightness(.96); }
 .status-select.cancelled { background: var(--bad-bg); color: var(--bad); }
 /* Cancelled streams stay listed so you can see what was cancelled and why, but are greyed and struck through. */
 tr.row-cancelled > td { color: var(--muted); }
-tr.row-cancelled > td:nth-child(-n+7) { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--bad) 60%, transparent); }
-tr.row-cancelled > td:nth-child(-n+7) > * { opacity: .6; }
+tr.row-cancelled > td:nth-child(-n+9) { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--bad) 60%, transparent); }
+tr.row-cancelled > td:nth-child(-n+9) > * { opacity: .6; }
 .cancel-why { font-size: 11px; color: var(--bad); max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; cursor: help; }
 .bulk-reason { width: 170px; }
 tr.row-confirmed td { background: color-mix(in srgb, var(--good-bg) 45%, var(--surface)); }
@@ -757,31 +757,32 @@ td .down { color: var(--bad); font-weight: 600; }
 /* Schedule table: frozen columns (date, time, host, brand), comments and history */
 .run-scroll { max-height: calc(100vh - 190px); }
 /* Column widths: --cN set by dragging (ColumnWidths); the first four have tight defaults and are frozen. */
-.freeze4 tr:not(.comment-row) > :nth-child(-n+4) { position: sticky; z-index: 2; background: var(--surface); overflow: hidden; text-overflow: ellipsis; }
-.freeze4 tr:not(.comment-row) > :nth-child(1) { width: var(--c1, 114px); min-width: var(--c1, 114px); max-width: var(--c1, 114px); left: var(--l1, 0px); }
-.freeze4 tr:not(.comment-row) > :nth-child(2) { width: var(--c2, 128px); min-width: var(--c2, 128px); max-width: var(--c2, 128px); left: var(--l2, 0px); }
-.freeze4 tr:not(.comment-row) > :nth-child(3) { width: var(--c3, 112px); min-width: var(--c3, 112px); max-width: var(--c3, 112px); left: var(--l3, 0px); }
-.freeze4 tr:not(.comment-row) > :nth-child(4) { width: var(--c4, 146px); min-width: var(--c4, 146px); max-width: var(--c4, 146px); left: var(--l4, 0px); }
-.freeze4 tr:not(.comment-row) > :nth-child(5) { min-width: var(--c5, 0); max-width: var(--c5, none); overflow: hidden; text-overflow: ellipsis; }
-.freeze4 tr:not(.comment-row) > :nth-child(6) { min-width: var(--c6, 0); max-width: var(--c6, none); overflow: hidden; text-overflow: ellipsis; }
-.freeze4 tr:not(.comment-row) > :nth-child(7) { min-width: var(--c7, 0); max-width: var(--c7, none); overflow: hidden; text-overflow: ellipsis; }
-.freeze4 tr:not(.comment-row) > :nth-child(8) { min-width: var(--c8, 0); max-width: var(--c8, none); overflow: hidden; text-overflow: ellipsis; }
-.freeze4 tr:not(.comment-row) > :nth-child(9) { min-width: var(--c9, 0); max-width: var(--c9, none); overflow: hidden; text-overflow: ellipsis; }
-.freeze4 tr:not(.comment-row) > :nth-child(10) { min-width: var(--c10, 0); max-width: var(--c10, none); overflow: hidden; text-overflow: ellipsis; }
-.freeze4 tr:not(.comment-row) > :nth-child(11) { min-width: var(--c11, 0); max-width: var(--c11, none); overflow: hidden; text-overflow: ellipsis; }
-.freeze4 tr:not(.comment-row) > :nth-child(12) { min-width: var(--c12, 0); max-width: var(--c12, none); overflow: hidden; text-overflow: ellipsis; }
-.freeze4 tr:not(.comment-row) > :nth-child(13) { min-width: var(--c13, 0); max-width: var(--c13, none); overflow: hidden; text-overflow: ellipsis; }
-.freeze4 tr:not(.comment-row) > :nth-child(4) { box-shadow: inset -1px 0 0 var(--border-strong); }
-.freeze4 thead tr:not(.comment-row) > th:nth-child(-n+4) { z-index: 6; background: var(--surface-alt); }
-.freeze4 { --l2: 114px; --l3: 242px; --l4: 354px; }
-.freeze4 tbody tr.row-confirmed:not(.comment-row) > td:nth-child(-n+4) { background: linear-gradient(color-mix(in srgb, var(--good-bg) 45%, transparent), color-mix(in srgb, var(--good-bg) 45%, transparent)), var(--surface); }
-.freeze4 tbody tr:not(.comment-row):hover > td:nth-child(-n+4) { background: var(--surface-hover); }
-.freeze4 tbody tr.row-editing > td:nth-child(-n+4) { background: var(--accent-light); }
-.freeze4 tr.row-editing > td:nth-child(-n+4) input, .freeze4 tr.row-editing > td:nth-child(-n+4) select { max-width: 100%; }
-.freeze4 tr.row-editing > td:nth-child(2) input.hhmm { width: 40px; padding-left: 3px; padding-right: 3px; }
+.freeze6 tr:not(.comment-row) > :nth-child(-n+6) { position: sticky; z-index: 2; background: var(--surface); overflow: hidden; text-overflow: ellipsis; }
+.freeze6 tr:not(.comment-row) > :nth-child(1) { width: var(--c1, 114px); min-width: var(--c1, 114px); max-width: var(--c1, 114px); left: var(--l1, 0px); }
+.freeze6 tr:not(.comment-row) > :nth-child(2) { width: var(--c2, 72px); min-width: var(--c2, 72px); max-width: var(--c2, 72px); left: var(--l2, 0px); }
+.freeze6 tr:not(.comment-row) > :nth-child(3) { width: var(--c3, 66px); min-width: var(--c3, 66px); max-width: var(--c3, 66px); left: var(--l3, 0px); }
+.freeze6 tr:not(.comment-row) > :nth-child(4) { width: var(--c4, 72px); min-width: var(--c4, 72px); max-width: var(--c4, 72px); left: var(--l4, 0px); }
+.freeze6 tr:not(.comment-row) > :nth-child(5) { width: var(--c5, 112px); min-width: var(--c5, 112px); max-width: var(--c5, 112px); left: var(--l5, 0px); }
+.freeze6 tr:not(.comment-row) > :nth-child(6) { width: var(--c6, 146px); min-width: var(--c6, 146px); max-width: var(--c6, 146px); left: var(--l6, 0px); }
+.freeze6 tr:not(.comment-row) > :nth-child(7) { min-width: var(--c7, 0); max-width: var(--c7, none); overflow: hidden; text-overflow: ellipsis; }
+.freeze6 tr:not(.comment-row) > :nth-child(8) { min-width: var(--c8, 0); max-width: var(--c8, none); overflow: hidden; text-overflow: ellipsis; }
+.freeze6 tr:not(.comment-row) > :nth-child(9) { min-width: var(--c9, 0); max-width: var(--c9, none); overflow: hidden; text-overflow: ellipsis; }
+.freeze6 tr:not(.comment-row) > :nth-child(10) { min-width: var(--c10, 0); max-width: var(--c10, none); overflow: hidden; text-overflow: ellipsis; }
+.freeze6 tr:not(.comment-row) > :nth-child(11) { min-width: var(--c11, 0); max-width: var(--c11, none); overflow: hidden; text-overflow: ellipsis; }
+.freeze6 tr:not(.comment-row) > :nth-child(12) { min-width: var(--c12, 0); max-width: var(--c12, none); overflow: hidden; text-overflow: ellipsis; }
+.freeze6 tr:not(.comment-row) > :nth-child(13) { min-width: var(--c13, 0); max-width: var(--c13, none); overflow: hidden; text-overflow: ellipsis; }
+.freeze6 tr:not(.comment-row) > :nth-child(14) { min-width: var(--c14, 0); max-width: var(--c14, none); overflow: hidden; text-overflow: ellipsis; }
+.freeze6 tr:not(.comment-row) > :nth-child(15) { min-width: var(--c15, 0); max-width: var(--c15, none); overflow: hidden; text-overflow: ellipsis; }
+.freeze6 tr:not(.comment-row) > :nth-child(6) { box-shadow: inset -1px 0 0 var(--border-strong); }
+.freeze6 thead tr:not(.comment-row) > th:nth-child(-n+6) { z-index: 6; background: var(--surface-alt); }
+.freeze6 { --l2: 114px; --l3: 186px; --l4: 252px; --l5: 324px; --l6: 436px; }
+.freeze6 tbody tr.row-confirmed:not(.comment-row) > td:nth-child(-n+6) { background: linear-gradient(color-mix(in srgb, var(--good-bg) 45%, transparent), color-mix(in srgb, var(--good-bg) 45%, transparent)), var(--surface); }
+.freeze6 tbody tr:not(.comment-row):hover > td:nth-child(-n+6) { background: var(--surface-hover); }
+.freeze6 tbody tr.row-editing > td:nth-child(-n+6) { background: var(--accent-light); }
+.freeze6 tr.row-editing > td:nth-child(-n+6) input, .freeze6 tr.row-editing > td:nth-child(-n+6) select { max-width: 100%; }
 .comment-cell { max-width: 130px; }
 /* Comments column: narrow by default (the full text is in the tooltip); drag the heading to widen it. */
-.freeze4 tr:not(.comment-row) > td.comment-cell, .freeze4 thead tr > th:nth-child(10) { max-width: var(--c10, 130px); width: var(--c10, 130px); }
+.freeze6 tr:not(.comment-row) > td.comment-cell, .freeze6 thead tr > th:nth-child(12) { max-width: var(--c12, 130px); width: var(--c12, 130px); }
 .comment-link { display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); max-width: 100%; min-width: 0; }
 .comment-link:hover { text-decoration: none; color: var(--accent); }
 .comment-link.on { color: var(--accent); }
@@ -825,7 +826,7 @@ tr.comment-row > td { background: color-mix(in srgb, var(--accent-light) 40%, va
 @keyframes toast-out { 0%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(8px); visibility: hidden; } }
 
 /* Column resize handles */
-.freeze4 thead th { position: sticky; }
+.freeze6 thead th { position: sticky; }
 .col-grip { position: absolute; top: 0; right: -4px; width: 9px; height: 100%; cursor: col-resize; z-index: 7; touch-action: none; }
 .col-grip::after { content: ''; position: absolute; top: 25%; bottom: 25%; left: 4px; width: 2px; border-radius: 2px; background: var(--border-strong); opacity: 0; transition: opacity .12s; }
 th:hover > .col-grip::after, .col-grip:hover::after { opacity: 1; background: var(--accent); }
@@ -837,7 +838,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .room-select.busy { opacity: .6; }
 
 /* Schedule: edit panel under the row, bulk edit */
-.freeze4 tr.row-editing > td { padding: 4px 8px; }
+.freeze6 tr.row-editing > td { padding: 4px 8px; }
 .edit-panel { max-width: 980px; display: flex; flex-direction: column; gap: 10px; }
 .edit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 12px; }
 .edit-grid .field input, .edit-grid .field select { width: 100%; }
@@ -888,12 +889,12 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .avail-updates li.au-req { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
 .avail-updates li.au-req form { gap: 6px; }
 .admin-name { gap: 6px; } .admin-name input { width: 160px; padding: 4px 8px; }
-/* Phones: four frozen columns fill the screen, so only Date stays put while swiping sideways. */
+/* Phones: six frozen columns fill the screen, so only Date stays put while swiping sideways. */
 @media (max-width: 768px) {
-  .freeze4 tbody tr:not(.comment-row) > td:nth-child(n+2):nth-child(-n+4) { position: static; }
-  .freeze4 thead tr:not(.comment-row) > th:nth-child(n+2):nth-child(-n+4) { left: auto; z-index: 3; }
-  .freeze4 tr:not(.comment-row) > :nth-child(4) { box-shadow: none; }
-  .freeze4 tr:not(.comment-row) > :nth-child(1) { box-shadow: inset -1px 0 0 var(--border-strong); }
+  .freeze6 tbody tr:not(.comment-row) > td:nth-child(n+2):nth-child(-n+6) { position: static; }
+  .freeze6 thead tr:not(.comment-row) > th:nth-child(n+2):nth-child(-n+6) { left: auto; z-index: 3; }
+  .freeze6 tr:not(.comment-row) > :nth-child(6) { box-shadow: none; }
+  .freeze6 tr:not(.comment-row) > :nth-child(1) { box-shadow: inset -1px 0 0 var(--border-strong); }
 }
 
 /* Host schedule: what's new or changed since they last pressed "Got it" */
@@ -1016,3 +1017,10 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .matrix-save { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin: 8px 0; flex-wrap: wrap; }
 .matrix-save.dirty { position: sticky; bottom: 8px; z-index: 6; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--r-md, 10px); padding: 8px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.12); }
 .ok-text { color: var(--good); font-weight: 600; }
+
+/* Schedule: totals for the filtered streams */
+.sched-totals { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 8px 0 4px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.sched-totals .st-main { font-size: 15px; }
+.sched-totals .st-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.st-chip { --bc: var(--neutral); font-size: 12px; padding: 2px 8px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--bc) 12%, var(--surface-alt)); border: 1px solid color-mix(in srgb, var(--bc) 35%, transparent); white-space: nowrap; }
+.st-chip b { font-weight: 700; margin-right: 2px; }

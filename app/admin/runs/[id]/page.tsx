@@ -36,9 +36,8 @@ import { loadBrandColors } from '@/lib/brandPalette';
 import BrandPill from '@/components/BrandPill';
 import { requireAdmin } from '@/lib/auth';
 import { streamKey, canSetStatus } from '@/lib/streamLog';
-import { fmtDuration } from '@/lib/format';
 
-type SP = { view?: string; host?: string; brand?: string; show?: string; pe?: string; pl?: string; rm?: string; st?: string; adm?: string; df?: string; dt?: string; edit?: string; c?: string; sort?: string; dir?: string; ok?: string; bad?: string; t?: string };
+type SP = { view?: string; host?: string; brand?: string; show?: string; pe?: string; pl?: string; rm?: string; st?: string; adm?: string; df?: string; dt?: string; ts?: string; te?: string; hr?: string; edit?: string; c?: string; sort?: string; dir?: string; ok?: string; bad?: string; t?: string };
 const PLATFORMS = ['TikTok', 'Shopee', 'TikTok & Shopee'];
 const VIEWS = [['list', 'List'], ['calendar', 'Calendar'], ['grid', 'Room calendar'], ['summary', 'Summary & diagnostics']] as const;
 
@@ -120,7 +119,11 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   // Date range (either end optional), kept inside this month.
   const isoOk = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '');
   const df = isoOk(sp.df), dt = isoOk(sp.dt);
-  const { sort, dir } = readSort(sp, ['date', 'host', 'brand', 'platform', 'room', 'period', 'admin', 'status'], 'date');
+  // Start / end time ("20:00") and length in hours ("2", "1.5"), several picks each.
+  const tsSel = splitMulti(sp.ts), teSel = splitMulti(sp.te), hrSel = splitMulti(sp.hr);
+  const startOf = (s: any) => formatTime(s.start_min % 1440), endOf = (s: any) => formatTime(s.end_min % 1440);
+  const hoursOf = (s: any) => String(Math.round((s.end_min - s.start_min) / 6) / 10);
+  const { sort, dir } = readSort(sp, ['date', 'start', 'end', 'hours', 'host', 'brand', 'platform', 'room', 'period', 'admin', 'status'], 'date');
 
   // Warnings with explanations (re-checked on every page load, so they reflect manual edits).
   const prefsByHost = new Map<number, Record<string, string>>();
@@ -154,10 +157,14 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   if (rm) shown = shown.filter(s => rm === '-' ? !s.room : String(s.room).toLowerCase() === rm.toLowerCase());
   if (df) shown = shown.filter(s => String(s.date).slice(0, 10) >= df);
   if (dt) shown = shown.filter(s => String(s.date).slice(0, 10) <= dt);
+  if (tsSel.length) shown = shown.filter(s => tsSel.includes(startOf(s)));
+  if (teSel.length) shown = shown.filter(s => teSel.includes(endOf(s)));
+  if (hrSel.length) shown = shown.filter(s => hrSel.includes(hoursOf(s)));
   if (adm) shown = shown.filter(s => adm === '-' ? !adminFor(s) : adminsFor(s).some(a => a.toLowerCase() === adm.toLowerCase()));
-  const filtered = !!(hostFilter || show || sp.brand || st || pe || pl || rm || adm || df || dt);
+  const filtered = !!(hostFilter || show || sp.brand || st || pe || pl || rm || adm || df || dt || tsSel.length || teSel.length || hrSel.length);
   const sortKey: Record<string, (s: any) => string | number> = {
     date: s => s.date + String(s.start_min).padStart(4, '0'),
+    start: s => s.start_min % 1440, end: s => s.end_min % 1440 || 1440, hours: s => s.end_min - s.start_min,
     host: s => s.host_name, brand: s => s.brand, platform: s => s.platform, room: s => s.room, period: s => s.period,
     admin: s => adminFor(s), status: s => s.status,
   };
@@ -166,7 +173,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   const base = `/admin/runs/${run.id}`;
   const qs = (over: Record<string, string | undefined>) => {
     const q = new URLSearchParams();
-    const merged = { view, host: sp.host, brand: sp.brand, show: show || undefined, st: st || undefined, pe: sp.pe, pl: sp.pl, rm: sp.rm, adm: sp.adm, df: df || undefined, dt: dt || undefined, sort: sp.sort, dir: sp.dir, ...over };
+    const merged = { view, host: sp.host, brand: sp.brand, show: show || undefined, st: st || undefined, pe: sp.pe, pl: sp.pl, rm: sp.rm, adm: sp.adm, df: df || undefined, dt: dt || undefined, ts: sp.ts, te: sp.te, hr: sp.hr, sort: sp.sort, dir: sp.dir, ...over };
     Object.entries(merged).forEach(([k, v]) => { if (v && !(k === 'view' && v === 'list')) q.set(k, v); });
     const s = q.toString();
     return s ? base + '?' + s : base;
@@ -198,8 +205,8 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   const confirmedCount = streams.filter(x => x.status === 'confirmed').length;
   const confirmedHours = shownHours(streams.filter(x => x.status === 'confirmed'));
   const listView = view === 'summary' || view === 'grid' ? 'list' : view;
-  const sortParams = { view: view === 'list' ? undefined : view, host: sp.host, brand: sp.brand, show: show || undefined, st: st || undefined, pe: sp.pe, pl: sp.pl, rm: sp.rm, adm: sp.adm, df: df || undefined, dt: dt || undefined };
-  const NO_FILTERS = { host: undefined, show: undefined, brand: undefined, st: undefined, pe: undefined, pl: undefined, rm: undefined, adm: undefined, df: undefined, dt: undefined };
+  const sortParams = { view: view === 'list' ? undefined : view, host: sp.host, brand: sp.brand, show: show || undefined, st: st || undefined, pe: sp.pe, pl: sp.pl, rm: sp.rm, adm: sp.adm, df: df || undefined, dt: dt || undefined, ts: sp.ts, te: sp.te, hr: sp.hr };
+  const NO_FILTERS = { host: undefined, show: undefined, brand: undefined, st: undefined, pe: undefined, pl: undefined, rm: undefined, adm: undefined, df: undefined, dt: undefined, ts: undefined, te: undefined, hr: undefined };
   const noHost = streams.filter(s => !s.host_name).length;
 
   return (
@@ -367,9 +374,46 @@ export default async function RunPage({ params, searchParams }: { params: Promis
             to
             <input type="date" name="dt" defaultValue={dt} min={df || start} max={end} aria-label="To date" />
           </label>
+          {(() => {
+            const uniq = (f: (s: any) => string, num = false) => [...new Set(allStreams.map(f))].sort((a, b) => num ? Number(a) - Number(b) : a.localeCompare(b));
+            return (
+              <>
+                <MultiFilter name="ts" label="Filter by start time" allLabel="Any start" noun="starts" value={tsSel} options={uniq(startOf).map(v => ({ value: v, label: v }))} />
+                <MultiFilter name="te" label="Filter by end time" allLabel="Any end" noun="ends" value={teSel} options={uniq(endOf).map(v => ({ value: v, label: v }))} />
+                <MultiFilter name="hr" label="Filter by hours" allLabel="Any length" noun="lengths" value={hrSel} options={uniq(hoursOf, true).map(v => ({ value: v, label: v + ' h' }))} />
+              </>
+            );
+          })()}
           {filtered && <Link href={qs(NO_FILTERS)} scroll={false}>Clear filters</Link>}
           <span className="muted small">{shown.length} of {allStreams.length} streams{allStreams.length > streams.length ? ` (${allStreams.length - streams.length} cancelled)` : ''}</span>
         </FilterForm>
+        {(() => {
+          // Totals for what the filters show (cancelled streams don't count).
+          const live = shown.filter(x => x.status !== 'cancelled');
+          const h = (list: any[]) => hrs(shownHours(list));
+          const plat = (x: any) => { const p = String(x.platform).toLowerCase(); return p.includes('tiktok') && p.includes('shopee') ? 'both' : p.includes('shopee') ? 'sp' : 'tt'; };
+          const tt = live.filter(x => plat(x) === 'tt'), spo = live.filter(x => plat(x) === 'sp'), both = live.filter(x => plat(x) === 'both');
+          const byBrand = [...live.reduce<Map<string, any[]>>((m, x) => m.set(String(x.brand), [...(m.get(String(x.brand)) || []), x]), new Map())]
+            .sort((a, b) => shownHours(b[1]) - shownHours(a[1]) || a[0].localeCompare(b[0]));
+          const cancelled = shown.length - live.length;
+          return (
+            <div className="sched-totals" aria-label="Totals for the streams shown">
+              <span className="st-main"><strong>{live.length}</strong> stream{live.length === 1 ? '' : 's'} &middot; <strong>{h(live)} h</strong>
+                <span className="muted small">{filtered ? ' shown' : ' in this version'}{cancelled ? ` (${cancelled} cancelled not counted)` : ''}</span></span>
+              <span className="st-group" data-tip={'By platform:\nTikTok only, Shopee only, and streams run on both at once. "On TikTok" / "On Shopee" include the both-platform streams.'}>
+                <span className="st-chip"><b>TT</b> {tt.length} &middot; {h(tt)} h</span>
+                <span className="st-chip"><b>SP</b> {spo.length} &middot; {h(spo)} h</span>
+                <span className="st-chip"><b>TT+SP</b> {both.length} &middot; {h(both)} h</span>
+                <span className="muted small">On TikTok {h([...tt, ...both])} h &middot; On Shopee {h([...spo, ...both])} h</span>
+              </span>
+              {byBrand.length > 1 && byBrand.length <= 12 && (
+                <span className="st-group">
+                  {byBrand.map(([b, list]) => <span key={b} className="st-chip" style={{ '--bc': brandEdge[b] || 'var(--neutral)' } as React.CSSProperties}><b>{b}</b> {list.length} &middot; {h(list)} h</span>)}
+                </span>
+              )}
+            </div>
+          );
+        })()}
         {canStatus && shown.some(x => x.status === 'tentative' && x.host_name) && (
           <form action={setManyStatus} className="inline">
             <input type="hidden" name="runId" value={run.id} /><input type="hidden" name="status" value="confirmed" />
@@ -403,22 +447,24 @@ export default async function RunPage({ params, searchParams }: { params: Promis
             minDate={start} maxDate={end} invites={published && gcalConfigured()} />
           <p className="small muted" style={{ margin: '0 0 6px' }}>Tick rows (or the box by Date for all shown) to change any column in bulk (More fields for period, host, brand, time and so on). Drag a heading&rsquo;s edge to resize a column; double-click to reset.</p>
           <div className="table-wrap sticky-matrix run-scroll" data-tour="run-table">
-            <table className="compact one-line freeze4" data-colkey="run-list" data-frozen="4">
+            <table className="compact one-line freeze6" data-colkey="run-list-v2" data-frozen="6">
               <thead>
                 <tr>
                   <SortHeader label="Date" k="date" sort={sort} dir={dir} params={sortParams} before={<SelectAllBox formId="bulk-streams" />}><ColGrip col={1} /></SortHeader>
-                  <th>Time<ColGrip col={2} /></th>
-                  <SortHeader label="Host" k="host" sort={sort} dir={dir} params={sortParams}><ColGrip col={3} /></SortHeader>
-                  <SortHeader label="Brand" k="brand" sort={sort} dir={dir} params={sortParams}><ColGrip col={4} /></SortHeader>
-                  <SortHeader label="Period" k="period" sort={sort} dir={dir} params={sortParams}><ColGrip col={5} /></SortHeader>
-                  <SortHeader label="Platform" k="platform" sort={sort} dir={dir} params={sortParams}><ColGrip col={6} /></SortHeader>
-                  <SortHeader label="Room" k="room" sort={sort} dir={dir} params={sortParams}><ColGrip col={7} /></SortHeader>
-                  <SortHeader label="Admin" k="admin" sort={sort} dir={dir} params={sortParams}><ColGrip col={8} /></SortHeader>
-                  <SortHeader label="Status" k="status" sort={sort} dir={dir} params={sortParams}><ColGrip col={9} /></SortHeader>
-                  <th>Comments<ColGrip col={10} /></th>
-                  <th data-tip={'History:\nHover the clock on a row to see every change to that stream: edits, status and comments, by whom and when.'}><span className="sr-only">History</span><ColGrip col={11} /></th>
-                  <th><ColGrip col={12} /></th>
-                  <th>Tags<ColGrip col={13} /></th>
+                  <SortHeader label="Start" k="start" sort={sort} dir={dir} params={sortParams}><ColGrip col={2} /></SortHeader>
+                  <SortHeader label="End" k="end" sort={sort} dir={dir} params={sortParams}><ColGrip col={3} /></SortHeader>
+                  <SortHeader label="Hours" k="hours" sort={sort} dir={dir} params={sortParams}><ColGrip col={4} /></SortHeader>
+                  <SortHeader label="Host" k="host" sort={sort} dir={dir} params={sortParams}><ColGrip col={5} /></SortHeader>
+                  <SortHeader label="Brand" k="brand" sort={sort} dir={dir} params={sortParams}><ColGrip col={6} /></SortHeader>
+                  <SortHeader label="Period" k="period" sort={sort} dir={dir} params={sortParams}><ColGrip col={7} /></SortHeader>
+                  <SortHeader label="Platform" k="platform" sort={sort} dir={dir} params={sortParams}><ColGrip col={8} /></SortHeader>
+                  <SortHeader label="Room" k="room" sort={sort} dir={dir} params={sortParams}><ColGrip col={9} /></SortHeader>
+                  <SortHeader label="Admin" k="admin" sort={sort} dir={dir} params={sortParams}><ColGrip col={10} /></SortHeader>
+                  <SortHeader label="Status" k="status" sort={sort} dir={dir} params={sortParams}><ColGrip col={11} /></SortHeader>
+                  <th>Comments<ColGrip col={12} /></th>
+                  <th data-tip={'History:\nHover the clock on a row to see every change to that stream: edits, status and comments, by whom and when.'}><span className="sr-only">History</span><ColGrip col={13} /></th>
+                  <th><ColGrip col={14} /></th>
+                  <th>Tags<ColGrip col={15} /></th>
                 </tr>
               </thead>
               <tbody>
@@ -426,7 +472,9 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                   <Fragment key={s.id}>
                   <tr id={'s' + s.id} className={sp.edit === String(s.id) ? 'row-editing' : s.status === 'confirmed' ? 'row-confirmed' : s.status === 'cancelled' ? 'row-cancelled' : undefined}>
                     <td className="nw"><input key={'cb' + s.id + (sp.t || '')} type="checkbox" name="ids" value={s.id} form="bulk-streams" className="row-cb" aria-label={`Tick ${s.brand} ${fmtDate(s.date)}`} />{fmtDate(s.date)}</td>
-                    <td className="nw">{fmtRange(s.start_min, s.end_min)} <span className="dur" data-tip={'Duration:\nWorked out from the start and end time. Hours everywhere (KPIs, brand tiles, earnings) use this.'}>{fmtDuration(s.end_min - s.start_min)}</span></td>
+                    <td className="nw">{startOf(s)}</td>
+                    <td className="nw">{endOf(s)}</td>
+                    <td className="nw num" data-tip={'Hours:\nWorked out from the start and end time. Hours everywhere (KPIs, brand tiles, earnings) use this.'}>{hoursOf(s)}</td>
                     <td className="nw" data-tip={s.host_name ? undefined : 'No host:\n' + (issues.get(s.id)?.find(i => i.tag === 'No host')?.detail || FLAG_HELP['No host'])}>
                       <PickCell runId={run.id} id={s.id} field="host" kind="text" value={s.host_id ? String(s.host_id) : ''} emptyLabel="No host"
                         options={hostOptions(s)} save={setStreamField} label={`Host for ${s.brand} ${fmtDate(s.date)}`} />
@@ -516,7 +564,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                   </tr>
                   {sp.edit === String(s.id) && (
                     <tr className="comment-row edit-row">
-                      <td colSpan={13}>
+                      <td colSpan={15}>
                         <form action={updateStream} className="comment-panel edit-panel">
                           <strong>Edit {s.brand}, {fmtDate(s.date)} {fmtRange(s.start_min, s.end_min)}</strong>
                           <input type="hidden" name="id" value={s.id} /><input type="hidden" name="runId" value={run.id} />
@@ -571,7 +619,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                   )}
                   {sp.c === String(s.id) && (
                     <tr className="comment-row">
-                      <td colSpan={13}>
+                      <td colSpan={15}>
                         <div className="comment-panel">
                           <strong>Comments on {s.brand}, {fmtDate(s.date)} {fmtRange(s.start_min, s.end_min)}</strong>
                           <ul>
@@ -593,7 +641,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                   )}
                   </Fragment>
                 ))}
-                {!shown.length && <tr><td colSpan={13} className="muted">No streams match.</td></tr>}
+                {!shown.length && <tr><td colSpan={15} className="muted">No streams match.</td></tr>}
               </tbody>
             </table>
           </div>
