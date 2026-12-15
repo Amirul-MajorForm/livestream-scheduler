@@ -49,7 +49,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <p className="small muted" style={{ marginTop: 0 }}>
           Each host gets a Google Calendar invite from <strong>{gcalSender()}</strong> for every confirmed stream in the published schedule,
           plus an update when it changes and a cancellation if it&rsquo;s dropped. You send them with <em>Send invites</em> on the published version.
-          Hosts need a calendar email on their host page.
+          Invites go to each host&rsquo;s login email.
         </p>
         {gcalConfigured()
           ? <form action={testCalendarConnection} className="inline"><span className="badge ok">Set up</span><button type="submit">Test connection</button></form>

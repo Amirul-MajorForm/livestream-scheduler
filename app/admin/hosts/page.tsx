@@ -41,18 +41,19 @@ export default async function HostsPage({ searchParams }: { searchParams: Promis
       </div>
       <Flash sp={sp} />
       {(() => {
-        const missing = hostRows.filter(h => h.active && !h.email).map(h => h.name);
+        const inviteEmail = (h: any) => login.get(h.id) || h.email;
+        const missing = hostRows.filter(h => h.active && !inviteEmail(h)).map(h => h.name);
         return (
           <details className="card" open={missing.length > 0 && missing.length === hostRows.filter(h => h.active).length ? true : undefined}>
             <summary>
-              <strong>Contact details for calendar invites</strong>{' '}
-              <span className="small muted">{hostRows.filter(h => h.active && h.email).length} of {hostRows.filter(h => h.active).length} active hosts have an email
+              <strong>Contact details for calendar invites</strong>{' '}<span className="small muted">(sent to each host&rsquo;s login email)</span>{' '}
+              <span className="small muted">{hostRows.filter(h => h.active && inviteEmail(h)).length} of {hostRows.filter(h => h.active).length} active hosts can get invites
                 {missing.length ? <> &middot; missing: {missing.join(', ')}</> : null}</span>
             </summary>
             <form action={importHostContacts} className="form-row" style={{ marginTop: 10 }}>
               <p className="small muted" style={{ margin: 0, flexBasis: '100%' }}>
                 Upload the Master Availability Sheet (.xlsx: <em>File &rarr; Download &rarr; Microsoft Excel</em>). The app reads the <strong>Emails for GCal</strong> tab
-                (Talent, Email, Contact No.) and fills each host&rsquo;s calendar email and phone. Blank cells don&rsquo;t wipe what&rsquo;s saved. You can also edit them on each host&rsquo;s page.
+                (Talent, Email, Contact No.) and fills each host&rsquo;s phone, plus a calendar email for hosts without a login. Hosts with a login always get invites at their login email. Blank cells don&rsquo;t wipe what&rsquo;s saved.
               </p>
               <input type="file" name="file" accept=".xlsx" required />
               <div><button className="primary" type="submit">Import contacts</button></div>

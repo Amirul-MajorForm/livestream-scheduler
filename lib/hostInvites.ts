@@ -8,11 +8,16 @@ import { planInvites, localDateTime, type Wanted } from './inviteplan';
 import { gcal, gcalConfigured } from './googleCalendar';
 import { todaySG } from './availabilityAccess';
 
+/** Hosts with the address their invites go to: the login email, or the calendar email if they have no login. */
+export const HOSTS_WITH_INVITE_EMAIL = `SELECT h.id, h.name, coalesce(
+    (SELECT u.email FROM users u WHERE u.host_id = h.id AND u.role = 'host' ORDER BY u.id LIMIT 1),
+    nullif(h.email, '')) AS email FROM hosts h`;
+
 const TZ = 'Asia/Singapore';
 
 /**
  * What each host should have in their calendar for a month: every confirmed stream in the published
- * schedule from today on, with all its hosts (co-hosts too) who have a calendar email.
+ * schedule from today on, with all its hosts (co-hosts too). Invites go to each host's login email (calendar email if no login).
  */
 async function wanted(monthId: number) {
   const m = await one('SELECT published_run_id FROM months WHERE id = $1', [monthId]);
@@ -20,7 +25,7 @@ async function wanted(monthId: number) {
   const today = todaySG();
   const [streams, hosts, admins, cancelledRows] = await Promise.all([
     query(`SELECT * FROM scheduled_streams WHERE run_id = $1 AND status = 'confirmed' AND date >= $2 ORDER BY date, start_min`, [m.published_run_id, today]),
-    query('SELECT id, name, email FROM hosts'),
+    query(HOSTS_WITH_INVITE_EMAIL),
     query('SELECT stream_key, admin FROM stream_admins WHERE month_id = $1', [monthId]),
     query(`SELECT date, start_min, brand, platform FROM scheduled_streams WHERE run_id = $1 AND status = 'cancelled'`, [m.published_run_id]),
   ]);
@@ -80,7 +85,7 @@ export type RecipientRow = { key: string; date: string; start: number; brand: st
 export async function previewRecipients(monthId: number) {
   const [{ plan, sent }, hosts, brands] = await Promise.all([
     previewInvites(monthId),
-    query('SELECT name, email FROM hosts WHERE email IS NOT NULL AND email <> \'\''),
+    query(`SELECT * FROM (${HOSTS_WITH_INVITE_EMAIL}) x WHERE email IS NOT NULL`),
     query('SELECT name FROM brands'),
   ]);
   const nameOf = new Map(hosts.map(h => [String(h.email).toLowerCase(), String(h.name)]));

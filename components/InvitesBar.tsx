@@ -24,7 +24,7 @@ export default async function InvitesBar({ monthId, returnTo }: { monthId: numbe
           : n
             ? <span className="small">{parts} to send from {gcalSender()}</span>
             : <span className="small muted">All {total} confirmed upcoming stream{total === 1 ? '' : 's'} sent. Nothing new to send.</span>}
-        {noEmail.length > 0 && <div className="small muted">No calendar email for {noEmail.join(', ')}: add it on their host page to include them.</div>}
+        {noEmail.length > 0 && <div className="small muted">No email for {noEmail.join(', ')}: give them a login on their host page to include them.</div>}
       </div>
       {configured && recipients.length > 0 && (
         <details className="inv-preview">

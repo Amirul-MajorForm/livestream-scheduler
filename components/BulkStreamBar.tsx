@@ -89,7 +89,7 @@ export default function BulkStreamBar({ canStatus, rooms, team, hosts, brands, s
       {invites && (
         <button type="submit" form="bulk-streams" formAction={sendCalendarInvitesFor} className="bulk-invite"
           title="Send Google Calendar invites (or updates) for the ticked confirmed streams only"
-          onClick={e => { if (!confirm(`Send calendar invites for the ${checked} ticked stream(s)? Only confirmed, upcoming streams whose host has a calendar email are sent.`)) e.preventDefault(); }}>Send invites</button>
+          onClick={e => { if (!confirm(`Send calendar invites for the ${checked} ticked stream(s)? Only confirmed, upcoming streams whose host has a login email are sent.`)) e.preventDefault(); }}>Send invites</button>
       )}
       <button type="button" className="link" onClick={untick}>Untick all</button>
     </div>
