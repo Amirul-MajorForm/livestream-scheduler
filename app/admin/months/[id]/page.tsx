@@ -534,8 +534,8 @@ async function ScheduleTab({ m }: { m: MonthRow }) {
         <form action={runSchedule} className="form-row">
           <input type="hidden" name="monthId" value={m.id} />
           <label className="field">Version name (optional)<input name="label" placeholder="e.g. First draft" /></label>
-          <label className="inline small" data-tip={'Confirmed streams above commitments:\nStreams confirmed in the published version are kept as fixed bookings. By default one whose brand commitment is already full is left out (the run lists each one), so no brand gets more than it committed. Tick this to keep them all.'}>
-            <input type="checkbox" name="keepExtraConfirmed" /> Keep confirmed streams above commitments
+          <label className="inline small" data-tip={'Keep extra confirmed streams:\nThe scheduler starts from the streams already confirmed in the published schedule. If a brand has more confirmed streams than it committed to, the scheduler normally drops the extras, latest dates first, and lists them in the warnings.\n\nExample: MOOM committed to 10 BAU streams but has 13 confirmed. The scheduler keeps the first 10 and drops 3.\n\nTick this if the extras are real bookings you want to keep. That brand will then go over its commitment.'}>
+            <input type="checkbox" name="keepExtraConfirmed" /> Keep extra confirmed streams, even if a brand goes over its commitment
           </label>
           <div><SubmitButton className="primary" pending="Scheduling… (takes a few seconds)">Run scheduler</SubmitButton></div>
         </form>

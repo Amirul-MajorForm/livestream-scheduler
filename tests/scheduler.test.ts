@@ -223,7 +223,7 @@ test('confirmed streams above a commitment are left out (the earliest are kept),
   });
   const r = runScheduler(input);
   assert.deepEqual(r.streams.filter(s => s.brand === 'Alpha').map(s => s.day).sort(), [5, 6]);
-  assert.ok(r.warnings.some(w => w.startsWith('Confirmed Alpha 7 Jan 20:00: LEFT OUT') && w.includes('confirmed in the published version')));
+  assert.ok(r.warnings.some(w => w.startsWith('Confirmed Alpha 7 Jan 20:00: LEFT OUT') && w.includes('confirmed in the published schedule')));
   const kept = runScheduler({ ...input, keepExtraConfirmed: true });
   assert.equal(kept.streams.filter(s => s.brand === 'Alpha').length, 3);
 });

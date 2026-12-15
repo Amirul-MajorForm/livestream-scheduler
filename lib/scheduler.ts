@@ -533,10 +533,11 @@ export function runScheduler(input: SchedulerInput): SchedulerResult {
       drop.forEach(p => {
         remove(lockedState, p);
         preplanned.splice(preplanned.indexOf(p), 1);
-        const what = isConfirmed(p) ? 'this stream, confirmed in the published version,' : 'this pre-planned booking';
-        warnings.push(p.source + ': LEFT OUT: ' + p.brand + '\u2019s ' + (p.period || '').toUpperCase() + ' ' + p.platform +
-          ' commitment is already filled, so ' + what + ' would be extra. Raise the commitment' +
-          (isConfirmed(p) ? ', or run again with \u201cKeep confirmed streams above commitments\u201d ticked, to keep it. Publishing this version removes it from the host\u2019s schedule.' : ' to keep it.'));
+        const what = isConfirmed(p) ? 'This stream is confirmed in the published schedule, but' : 'This pre-planned booking was dropped because';
+        warnings.push(p.source + ': LEFT OUT. ' + what + ' ' + p.brand + ' already has enough ' + (p.period || '').toUpperCase() + ' ' + p.platform +
+          ' streams to meet its commitment. ' + (isConfirmed(p)
+            ? 'If you publish this version, it disappears from the host\u2019s schedule and their invite is cancelled. To keep it, raise the commitment or run again with \u201cKeep extra confirmed streams\u201d ticked.'
+            : 'To keep it, raise the commitment.'));
       });
     }
   }
