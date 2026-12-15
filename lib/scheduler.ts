@@ -101,6 +101,8 @@ export interface SchedulerInput {
   trials?: number;
   /** Defaults to ORIGINAL_RULES. */
   rules?: Partial<PlanningRules>;
+  /** Keep streams confirmed in the published version even when their commitment is already full (default: leave them out). */
+  keepExtraConfirmed?: boolean;
 }
 
 export interface ScheduledStream {
@@ -504,17 +506,18 @@ export function runScheduler(input: SchedulerInput): SchedulerResult {
     if (p.commitmentId != null)
       lockedState.byCommit.set(p.commitmentId, get(lockedState.byCommit, p.commitmentId) + 1);
   });
-  // A pre-planned booking (not yet confirmed) for a commitment that is already full is left out:
-  // usually it's the same stream before it was moved in the published version (now confirmed at
-  // its new time), and keeping both would over-schedule that brand and use up hosts and rooms the
-  // other brands need. Confirmed streams, and bookings for campaigns with no commitment, are kept.
+  // A fixed booking for a commitment that is already full is left out, so a brand never gets more
+  // than it committed: a pre-planned booking is usually the same stream before it was moved, and a
+  // confirmed one is usually left over from an earlier version. Confirmed streams come first in the
+  // input, so they fill the commitment before pre-planned bookings. Bookings for campaigns with no
+  // commitment are kept. With keepExtraConfirmed, confirmed streams are always kept.
   {
     const isConfirmed = (p: Placement) => p.source!.startsWith('Confirmed ');
     const commitFor = (p: Placement) => commitments.filter(c => norm(c.brand) === norm(p.brand) &&
       parsePlatforms(c.platform) && parsePlatforms(p.platform) && platformKey(c.platform) === platformKey(p.platform) &&
       c.period === p.period && matches(c, grid[cell(p.day, 0)]));
     const drop = preplanned.filter(p => {
-      if (p.commitmentId != null || isConfirmed(p)) return false;
+      if (p.commitmentId != null || (isConfirmed(p) && input.keepExtraConfirmed)) return false;
       const cs = commitFor(p);
       if (!cs.length) return false;
       if (!p.host) {
@@ -530,8 +533,10 @@ export function runScheduler(input: SchedulerInput): SchedulerResult {
       drop.forEach(p => {
         remove(lockedState, p);
         preplanned.splice(preplanned.indexOf(p), 1);
+        const what = isConfirmed(p) ? 'this stream, confirmed in the published version,' : 'this pre-planned booking';
         warnings.push(p.source + ': LEFT OUT: ' + p.brand + '\u2019s ' + (p.period || '').toUpperCase() + ' ' + p.platform +
-          ' commitment is already filled (by confirmed streams or other bookings), so this pre-planned booking would be extra. Confirm it in the schedule, or raise the commitment, to keep it.');
+          ' commitment is already filled, so ' + what + ' would be extra. Raise the commitment' +
+          (isConfirmed(p) ? ', or run again with \u201cKeep confirmed streams above commitments\u201d ticked, to keep it. Publishing this version removes it from the host\u2019s schedule.' : ' to keep it.'));
       });
     }
   }

@@ -184,7 +184,7 @@ export async function deletePreplanned(f: FormData) {
 export async function runSchedule(f: FormData) {
   const user = await requireAdmin();
   const id = n(f, 'monthId')!;
-  const res = await runAndSave(id, user.id, s(f, 'label'));
+  const res = await runAndSave(id, user.id, s(f, 'label'), { keepExtraConfirmed: f.get('keepExtraConfirmed') === 'on' });
   if (!res.ok) back(`/admin/months/${id}?tab=schedule`, res.message + ' ' + res.errors.slice(0, 6).join(' | '), 'bad');
   else back(`/admin/runs/${res.runId}`, 'Scheduling complete. ' + res.message);
 }

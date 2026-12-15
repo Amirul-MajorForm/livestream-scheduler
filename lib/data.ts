@@ -111,8 +111,8 @@ const slotKey = (date: string, start: number, brand: string, platform: string) =
   [String(date), start, brand.toLowerCase(), platform.toLowerCase()].join('|');
 
 /** Runs the scheduler for a month and stores the result as a new draft run. */
-export async function runAndSave(monthId: number, userId: number, label: string) {
-  const input = await loadSchedulerInput(monthId);
+export async function runAndSave(monthId: number, userId: number, label: string, opts: { keepExtraConfirmed?: boolean } = {}) {
+  const input = { ...(await loadSchedulerInput(monthId)), ...opts };
   const result = runScheduler(input);
   if (!result.ok) return { ok: false as const, message: result.message, errors: result.errors };
   const hostIds = new Map<string, number>((await query('SELECT id, name FROM hosts')).map(h => [h.name, h.id]));

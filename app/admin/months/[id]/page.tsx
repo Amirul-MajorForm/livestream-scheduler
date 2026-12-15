@@ -534,6 +534,9 @@ async function ScheduleTab({ m }: { m: MonthRow }) {
         <form action={runSchedule} className="form-row">
           <input type="hidden" name="monthId" value={m.id} />
           <label className="field">Version name (optional)<input name="label" placeholder="e.g. First draft" /></label>
+          <label className="inline small" data-tip={'Confirmed streams above commitments:\nStreams confirmed in the published version are kept as fixed bookings. By default one whose brand commitment is already full is left out (the run lists each one), so no brand gets more than it committed. Tick this to keep them all.'}>
+            <input type="checkbox" name="keepExtraConfirmed" /> Keep confirmed streams above commitments
+          </label>
           <div><SubmitButton className="primary" pending="Scheduling… (takes a few seconds)">Run scheduler</SubmitButton></div>
         </form>
       </div>
