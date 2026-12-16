@@ -773,6 +773,8 @@ td .down { color: var(--bad); font-weight: 600; }
 .freeze6 tr:not(.comment-row) > :nth-child(13) { min-width: var(--c13, 0); max-width: var(--c13, none); overflow: hidden; text-overflow: ellipsis; }
 .freeze6 tr:not(.comment-row) > :nth-child(14) { min-width: var(--c14, 0); max-width: var(--c14, none); overflow: hidden; text-overflow: ellipsis; }
 .freeze6 tr:not(.comment-row) > :nth-child(15) { min-width: var(--c15, 0); max-width: var(--c15, none); overflow: hidden; text-overflow: ellipsis; }
+.freeze6 tr:not(.comment-row) > :nth-child(16) { min-width: var(--c16, 0); max-width: var(--c16, none); overflow: hidden; text-overflow: ellipsis; }
+.freeze6 tr:not(.comment-row) > :nth-child(17) { min-width: var(--c17, 0); max-width: var(--c17, none); overflow: hidden; text-overflow: ellipsis; }
 .freeze6 tr:not(.comment-row) > :nth-child(6) { box-shadow: inset -1px 0 0 var(--border-strong); }
 .freeze6 thead tr:not(.comment-row) > th:nth-child(-n+6) { z-index: 6; background: var(--surface-alt); }
 .freeze6 { --l2: 114px; --l3: 186px; --l4: 252px; --l5: 324px; --l6: 436px; }
@@ -782,7 +784,7 @@ td .down { color: var(--bad); font-weight: 600; }
 .freeze6 tr.row-editing > td:nth-child(-n+6) input, .freeze6 tr.row-editing > td:nth-child(-n+6) select { max-width: 100%; }
 .comment-cell { max-width: 130px; }
 /* Comments column: narrow by default (the full text is in the tooltip); drag the heading to widen it. */
-.freeze6 tr:not(.comment-row) > td.comment-cell, .freeze6 thead tr > th:nth-child(12) { max-width: var(--c12, 130px); width: var(--c12, 130px); }
+.freeze6 tr:not(.comment-row) > td.comment-cell, .freeze6 thead tr > th:nth-child(14) { max-width: var(--c14, 130px); width: var(--c14, 130px); }
 .comment-link { display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); max-width: 100%; min-width: 0; }
 .comment-link:hover { text-decoration: none; color: var(--accent); }
 .comment-link.on { color: var(--accent); }
@@ -1054,3 +1056,4 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .bt-extra { font-weight: 700; color: var(--text-secondary); white-space: nowrap; }
 .brand-tile .bar.extra { background: repeating-linear-gradient(135deg, var(--border) 0 6px, transparent 6px 12px); }
 .bt-extra small { font-weight: 600; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); margin-right: 2px; }
+.pick-cell.empty .pick-empty.soft { background: transparent; color: var(--text-muted); font-weight: 500; border: 1px dashed var(--border); }

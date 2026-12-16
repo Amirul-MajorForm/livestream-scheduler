@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 
-export type PickField = 'host' | 'brand' | 'period' | 'platform' | 'room';
+export type PickField = 'host' | 'brand' | 'period' | 'platform' | 'room' | 'phone' | 'computer';
 type Save = (runId: number, id: number, field: PickField, value: string) => Promise<{ ok: boolean; error?: string }>;
 export type PickOption = { value: string; label: string; color?: string };
 
@@ -70,7 +70,7 @@ export default function PickCell({ runId, id, field, value, options, emptyLabel,
 
   const shown = current?.label ?? cur;
   const face = !cur
-    ? <span className="pick-empty">{emptyLabel || 'Choose'}</span>
+    ? <span className={'pick-empty' + (field === 'phone' || field === 'computer' ? ' soft' : '')}>{emptyLabel || 'Choose'}</span>
     : kind === 'pill'
       ? <span className="brand-pill" style={current?.color ? ({ '--bc': current.color } as React.CSSProperties) : undefined}>{shown}</span>
       : kind === 'badge'

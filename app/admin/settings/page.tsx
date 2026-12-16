@@ -3,7 +3,7 @@ import { query } from '@/lib/db';
 import { requireAdmin } from '@/lib/auth';
 import Flash from '@/components/Flash';
 import ConfirmButton from '@/components/ConfirmButton';
-import { addBrand, renameBrand, deleteBrand, addRoom, updateRoom, renameRoom, deleteRoom, addAdmin, deleteAdmin, renameAdmin, testCalendarConnection, saveStatusEditors, resetCalendarLink } from '../actions';
+import { addBrand, renameBrand, deleteBrand, addRoom, updateRoom, renameRoom, deleteRoom, addDevice, renameDevice, deleteDevice, addAdmin, deleteAdmin, renameAdmin, testCalendarConnection, saveStatusEditors, resetCalendarLink } from '../actions';
 import { headers } from 'next/headers';
 import { calendarToken, CALENDAR_DAYS_BACK } from '@/lib/teamCalendar';
 import CopyField from '@/components/CopyField';
@@ -12,11 +12,12 @@ import { statusEditors } from '@/lib/streamLog';
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ ok?: string; bad?: string }> }) {
   const sp = await searchParams;
   const me = await requireAdmin();
-  const [brands, rooms, admins, editors] = await Promise.all([
+  const [brands, rooms, admins, editors, devices] = await Promise.all([
     query('SELECT * FROM brands ORDER BY sort_order, name'),
     query('SELECT * FROM rooms ORDER BY sort_order, id'),
     query("SELECT id, email, name FROM users WHERE role = 'admin' ORDER BY email"),
     statusEditors(),
+    query('SELECT id, name, kind FROM devices ORDER BY kind, sort_order, name'),
   ]);
   const canEditList = editors.includes(me.email.toLowerCase());
   const h = await headers();
@@ -91,6 +92,40 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </ul>
           <form action={addRoom} className="inline" style={{ marginTop: 12 }}>
             <input name="name" placeholder="New room" required /><button type="submit">Add room</button>
+          </form>
+        </div>
+
+        <div className="card" id="devices">
+          <h2 style={{ marginTop: 0 }}>Devices</h2>
+          <p className="small muted">
+            The phones and computers used to run streams. Pick them in the Phone and Computer columns of a schedule.
+            Renaming updates every stream that uses the device. The schedule flags a clash when one device is on two streams at the same time.
+          </p>
+          {(['phone', 'computer'] as const).map(kind => (
+            <div key={kind}>
+              <h3>{kind === 'phone' ? 'Phones' : 'Computers'}</h3>
+              <ul className="room-list">
+                {devices.filter(d => d.kind === kind).map(d => (
+                  <li key={d.id}>
+                    <form action={renameDevice} className="inline room-rename">
+                      <input type="hidden" name="id" value={d.id} />
+                      <input name="name" defaultValue={d.name} aria-label={`Name of ${d.name}`} required maxLength={60} />
+                      <button type="submit" className="link">Rename</button>
+                    </form>
+                    <form action={deleteDevice}>
+                      <input type="hidden" name="id" value={d.id} />
+                      <ConfirmButton className="link danger" message={`Remove ${d.name} from the list? Streams that already use it keep the name.`}>Delete</ConfirmButton>
+                    </form>
+                  </li>
+                ))}
+                {!devices.some(d => d.kind === kind) && <li className="small muted">None yet.</li>}
+              </ul>
+            </div>
+          ))}
+          <form action={addDevice} className="inline" style={{ marginTop: 12 }}>
+            <input name="name" placeholder="e.g. iPhone 1 or MacBook A" required maxLength={60} />
+            <select name="kind" defaultValue="phone" aria-label="Device type"><option value="phone">Phone</option><option value="computer">Computer</option></select>
+            <button type="submit">Add device</button>
           </form>
         </div>
 

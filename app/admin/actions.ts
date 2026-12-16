@@ -12,7 +12,7 @@ import { runAndSave, importDataset, monthLabel } from '@/lib/data';
 import { parseWorkbook } from '@/lib/workbook';
 import { parsePlatforms } from '@/lib/scheduler';
 import { parsePctInput, parseTimeInput } from '@/lib/format';
-import { streamKey, streamRow, logStream, rekey, describeChange, canSetStatus, setAdmin } from '@/lib/streamLog';
+import { streamKey, streamRow, logStream, rekey, describeChange, canSetStatus, setAdmin, setDevice } from '@/lib/streamLog';
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
 const n = (f: FormData, k: string) => { const v = s(f, k); return v === '' ? null : Number(v); };
@@ -333,6 +333,7 @@ export async function setStreamAdmins(runId: number, id: number, names: string[]
  */
 export async function setStreamField(runId: number, id: number, field: string, value: string): Promise<{ ok: boolean; error?: string }> {
   if (field === 'room') return setStreamRoom(runId, id, value);
+  if (field === 'phone' || field === 'computer') return setStreamDevice(runId, id, field, value);
   const user = await requireAdmin();
   const before = await streamRow(Number(id), Number(runId));
   if (!before) return { ok: false, error: 'That stream is no longer in this version. Reload the page.' };
@@ -393,6 +394,62 @@ export async function setStreamRoom(runId: number, id: number, room: string): Pr
   await logActivity(`/admin/runs/${runId}`, `Room for ${streamLabel(before)}: ${before.room || 'none'} → ${name || 'none'}`, user.email);
   revalidatePath(`/admin/runs/${runId}`);
   return { ok: true };
+}
+
+/** Sets the phone or computer a schedule row uses (from the Devices list in Settings, or none). */
+async function setStreamDevice(runId: number, id: number, kind: 'phone' | 'computer', value: string): Promise<{ ok: boolean; error?: string }> {
+  const user = await requireAdmin();
+  const row = await streamRow(Number(id), Number(runId));
+  if (!row) return { ok: false, error: 'That stream is no longer in this version. Reload the page.' };
+  let name = String(value ?? '').trim();
+  if (name) {
+    const d = await one('SELECT name FROM devices WHERE kind = $1 AND lower(name) = lower($2)', [kind, name]);
+    if (!d) return { ok: false, error: `Unknown ${kind}. Add it under Brands, rooms & team first.` };
+    name = d.name;
+  }
+  const prev = await setDevice(row.month_id, streamKey(row), kind, name, user.email);
+  if (prev !== name) {
+    const label = kind === 'phone' ? 'Phone' : 'Computer';
+    await logStream(row.month_id, streamKey(row), Number(runId), 'Edited', `${kind} ${prev || 'none'} → ${name || 'none'}`, user.email);
+    await logActivity(`/admin/runs/${runId}`, `${label} for ${streamLabel(row)}: ${prev || 'none'} → ${name || 'none'}`, user.email);
+  }
+  revalidatePath(`/admin/runs/${runId}`);
+  return { ok: true };
+}
+
+/* ---------------- Devices (phones and computers) ---------------- */
+
+const DEVICE_KINDS = ['phone', 'computer'];
+
+export async function addDevice(f: FormData) {
+  await requireAdmin();
+  const name = s(f, 'name').slice(0, 60), kind = s(f, 'kind');
+  if (!name || !DEVICE_KINDS.includes(kind)) back('/admin/settings#devices', 'Enter a device name and pick phone or computer', 'bad');
+  if (await one('SELECT id FROM devices WHERE kind = $1 AND lower(name) = lower($2)', [kind, name])) back('/admin/settings#devices', `There's already a ${kind} called ${name}`, 'bad');
+  await query(`INSERT INTO devices(name, kind, sort_order) VALUES ($1, $2, (SELECT coalesce(max(sort_order),0)+1 FROM devices))`, [name, kind]);
+  back('/admin/settings#devices', `${kind === 'phone' ? 'Phone' : 'Computer'} added`);
+}
+
+/** Renames a device everywhere it's used on the schedule. */
+export async function renameDevice(f: FormData) {
+  await requireAdmin();
+  const id = n(f, 'id'), name = s(f, 'name').slice(0, 60);
+  const d = await one('SELECT name, kind FROM devices WHERE id = $1', [id]);
+  if (!d || !name) back('/admin/settings#devices', 'Enter a name', 'bad');
+  if (d!.name === name) back('/admin/settings#devices', 'Nothing changed');
+  if (await one('SELECT id FROM devices WHERE kind = $1 AND lower(name) = lower($2) AND id <> $3', [d!.kind, name, id])) back('/admin/settings#devices', `There's already a ${d!.kind} called ${name}`, 'bad');
+  await tx(async c => {
+    await c.query('UPDATE devices SET name = $2 WHERE id = $1', [id, name]);
+    await c.query(`UPDATE stream_devices SET ${d!.kind === 'phone' ? 'phone' : 'computer'} = $2 WHERE lower(${d!.kind === 'phone' ? 'phone' : 'computer'}) = lower($1)`, [d!.name, name]);
+  });
+  back('/admin/settings#devices', 'Device renamed');
+}
+
+/** Removes a device from the list. Streams that used it keep the name, shown as no longer listed. */
+export async function deleteDevice(f: FormData) {
+  await requireAdmin();
+  await query('DELETE FROM devices WHERE id = $1', [n(f, 'id')]);
+  back('/admin/settings#devices', 'Device removed');
 }
 
 /** Replaces the team calendar link (the old link stops working). */

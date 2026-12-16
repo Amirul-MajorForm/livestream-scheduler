@@ -44,6 +44,9 @@ export async function rekey(monthId: number, from: string, to: string) {
   // The admin moves too, unless the stream it lands on already has one.
   await query(`UPDATE stream_admins SET stream_key = $3 WHERE month_id = $1 AND stream_key = $2
     AND NOT EXISTS (SELECT 1 FROM stream_admins WHERE month_id = $1 AND stream_key = $3)`, [monthId, from, to]);
+  // Devices move the same way.
+  await query(`UPDATE stream_devices SET stream_key = $3 WHERE month_id = $1 AND stream_key = $2
+    AND NOT EXISTS (SELECT 1 FROM stream_devices WHERE month_id = $1 AND stream_key = $3)`, [monthId, from, to]);
   // A sent calendar invite follows the stream, so moving it updates the host's invite instead of cancel + new.
   await query(`UPDATE calendar_invites SET stream_key = $3 WHERE month_id = $1 AND stream_key = $2
     AND NOT EXISTS (SELECT 1 FROM calendar_invites WHERE month_id = $1 AND stream_key = $3)`, [monthId, from, to]);
@@ -56,4 +59,14 @@ export async function setAdmin(monthId: number, key: string, admin: string, by: 
       ON CONFLICT (month_id, stream_key) DO UPDATE SET admin = EXCLUDED.admin, updated_by = EXCLUDED.updated_by, updated_at = now()`, [monthId, key, admin, by]);
   else await query('DELETE FROM stream_admins WHERE month_id = $1 AND stream_key = $2', [monthId, key]);
   return prev as string;
+}
+
+/** Sets (or clears, with '') the phone or computer a stream uses. Returns the previous value. */
+export async function setDevice(monthId: number, key: string, kind: 'phone' | 'computer', value: string, by: string) {
+  const row = await one('SELECT phone, computer FROM stream_devices WHERE month_id = $1 AND stream_key = $2', [monthId, key]);
+  const prev = (row?.[kind] ?? '') as string;
+  await query(`INSERT INTO stream_devices (month_id, stream_key, ${kind}, updated_by) VALUES ($1,$2,$3,$4)
+    ON CONFLICT (month_id, stream_key) DO UPDATE SET ${kind} = EXCLUDED.${kind}, updated_by = EXCLUDED.updated_by, updated_at = now()`, [monthId, key, value, by]);
+  await query(`DELETE FROM stream_devices WHERE month_id = $1 AND stream_key = $2 AND phone = '' AND computer = ''`, [monthId, key]);
+  return prev;
 }
