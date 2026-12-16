@@ -298,9 +298,18 @@ export default async function RunPage({ params, searchParams }: { params: Promis
           {brands_.map(b => {
             const h = bh.get(b.brand)!;
             const short = h.short;
-            const tip = b.brand + ':\n' +
+            // Brands with no commitment: break their streams down by period and platform instead.
+            const own = b.committed ? [] : statStreams.filter((x: any) => String(x.brand).toLowerCase() === b.brand.toLowerCase());
+            const lenH = (x: any) => (x.end_min - x.start_min) / 60;
+            const extraBy = new Map<string, { n: number; h: number }>();
+            for (const x of own as any[]) {
+              const k = (x.period === 'MEGA' ? 'Mega' : 'BAU') + ' ' + x.platform + (x.period === 'MEGA' && x.sale ? ' (' + x.sale + ')' : '');
+              const e = extraBy.get(k) ?? { n: 0, h: 0 }; e.n++; e.h += lenH(x); extraBy.set(k, e);
+            }
+            const tip = b.brand + ':\n' + (b.committed ? '' : 'No commitment this month, so every stream is extra.\n') +
               (['bau', 'mega'] as const).filter(k => h[k].committed || h[k].scheduled).map(k =>
-                `${k === 'mega' ? 'Mega' : 'BAU'}: ${hrs(h[k].scheduled)} h scheduled of ${hrs(h[k].committed)} h committed`).join('\n') +
+                b.committed ? `${k === 'mega' ? 'Mega' : 'BAU'}: ${hrs(h[k].scheduled)} h scheduled of ${hrs(h[k].committed)} h committed` : `${k === 'mega' ? 'Mega' : 'BAU'}: ${hrs(h[k].scheduled)} h scheduled`).join('\n') +
+              (extraBy.size ? '\n\nBy period and platform:\n' + [...extraBy.entries()].sort().map(([k, e]) => `${k}: ${e.n} stream${e.n === 1 ? '' : 's'}, ${hrs(e.h)} h`).join('\n') : '') +
               (b.lines.length ? '\n\nBy sale and platform (2 h per stream):\n' + b.lines.map(l =>
                 `${l.period === 'mega' ? 'Mega' : 'BAU'} ${l.platform}${l.period === 'mega' ? ' (' + l.sale.split(',').map(x => saleName.get(x.trim()) || x.trim()).join(', ') + ')' : ''}: ${H(l.fulfilled)}/${H(l.committed)} h`).join('\n') : '') +
               (b.extraStreams && b.committed ? `\n${b.extraStreams} stream${b.extraStreams === 1 ? '' : 's'} (${hrs(b.extraHours)} h) don\u2019t match a line above (other platform, or Mega on a day that isn\u2019t a sale day).` : '');
@@ -316,11 +325,13 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                   <strong>{b.brand}</strong>
                   {b.committed > 0
                     ? <span className={short ? 'bt-short' : 'bt-done'}>{hrs(h.scheduled)}/{hrs(h.committed)} h</span>
-                    : <span className="muted">extra only</span>}
+                    : <span className="bt-extra"><small>extra</small> {hrs(h.scheduled)} h</span>}
                 </div>
-                {b.committed > 0 && <div className="bar"><span style={{ width: Math.min(100, pctOf(h.scheduled, h.committed)) + '%' }} /></div>}
+                {b.committed > 0 ? <div className="bar"><span style={{ width: Math.min(100, pctOf(h.scheduled, h.committed)) + '%' }} /></div> : <div className="bar extra" />}
                 <div className="bt-line">
-                  {b.committed > 0 ? <>{part('bau')}{part('mega')}</> : <span>{b.extraStreams} streams &middot; {hrs(h.scheduled)} h</span>}
+                  {b.committed > 0 ? <>{part('bau')}{part('mega')}</> : <>
+                    {(['bau', 'mega'] as const).filter(k => h[k].scheduled > 0).map(k => <span key={k}>{k === 'bau' ? 'BAU' : 'Mega'} {hrs(h[k].scheduled)} h</span>)}
+                  </>}
                 </div>
               </Link>
             );
