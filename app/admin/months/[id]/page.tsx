@@ -22,7 +22,7 @@ import { BRAND_PALETTE } from '@/lib/colors';
 import { loadMonthSales, hasSales, missingRate, type SaleRow } from '@/lib/salesData';
 import { money, splitHosts, whyNoRate } from '@/lib/earnings';
 import {
-  updateMonthRules, addSaleDay, deleteSaleDay, addCommitment, updateCommitmentQty, deleteCommitment,
+  updateMonthRules, addSaleDay, deleteSaleDay, addCommitment, saveCommitments, deleteCommitment,
   saveSales, removeSale,
   addPreplanned, deletePreplanned, deletePreplannedMany, updatePreplannedHost, setAvailabilityOpen, setAvailabilityCutoff, runSchedule, deleteMonth, unpublishMonth, deleteRun, deleteRuns,
 } from '../../actions';
@@ -146,6 +146,14 @@ async function CommitmentsTab({ m }: { m: MonthRow }) {
     query('SELECT * FROM sale_days WHERE month_id = $1 ORDER BY day', [m.id]),
   ]);
   const total = (p: string) => rows.filter(r => r.period === p).reduce((a, r) => a + r.qty, 0);
+  const brandMap = new Map<string, { brand: string; bau: number; mega: number; platforms: string[] }>();
+  for (const r of rows) {
+    const b = brandMap.get(r.brand) ?? { brand: r.brand as string, bau: 0, mega: 0, platforms: [] as string[] };
+    if (r.period === 'mega') b.mega += r.qty; else b.bau += r.qty;
+    if (r.qty > 0 && !b.platforms.includes(r.platform)) b.platforms.push(r.platform);
+    brandMap.set(r.brand, b);
+  }
+  const byBrand = [...brandMap.values()].filter(b => b.bau + b.mega > 0);
   return (
     <>
       {rows.length === 0 && <NoCommitments monthId={m.id} returnTo={`/admin/months/${m.id}?tab=commitments`} onCommitmentsTab />}
@@ -155,6 +163,17 @@ async function CommitmentsTab({ m }: { m: MonthRow }) {
         <div className="stat"><div className="n">{total('bau') + total('mega')}</div><div className="l">Total sessions &middot; <strong>{(total('bau') + total('mega')) * 2} h</strong> (2 h each)</div></div>
         <div className="stat"><div className="n">{rows.filter(r => r.qty > 0).length}</div><div className="l">Active commitments</div></div>
       </div>
+      {byBrand.length > 0 && (
+        <div className="brand-tiles" aria-label="Sessions per brand">
+          {byBrand.map(b => (
+            <div key={b.brand} className="brand-tile">
+              <div className="bt-name">{b.brand}</div>
+              <div className="bt-n">{b.bau + b.mega}<span> sessions &middot; {(b.bau + b.mega) * 2} h</span></div>
+              <div className="bt-split small muted">BAU {b.bau} &middot; Mega {b.mega}{b.platforms.length ? <> &middot; {b.platforms.join(', ')}</> : null}</div>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="table-wrap" data-tour="commitments">
         <table>
           <thead><tr><th>Brand</th><th>Period</th><th>Sales</th><th>Platform</th><th>Sessions &middot; priority</th><th /></tr></thead>
@@ -166,12 +185,10 @@ async function CommitmentsTab({ m }: { m: MonthRow }) {
                 <td className="small">{r.period === 'bau' ? <span className="muted">Any BAU day</span> : r.sale.split(',').map((x: string) => x.trim()).join(', ')}</td>
                 <td>{r.platform}</td>
                 <td>
-                  <form action={updateCommitmentQty} className="inline">
-                    <input type="hidden" name="id" value={r.id} /><input type="hidden" name="monthId" value={m.id} />
-                    <input name="qty" type="number" min={0} defaultValue={r.qty} style={{ width: 70 }} aria-label="Sessions" />
-                    <input name="priority" type="number" min={1} defaultValue={r.priority ?? ''} style={{ width: 60 }} aria-label="Priority" placeholder="3" />
-                    <button type="submit">Save</button>
-                  </form>
+                  <div className="inline">
+                    <input form="commitments-save" name={'qty_' + r.id} type="number" min={0} defaultValue={r.qty} style={{ width: 70 }} aria-label={`${r.brand} sessions`} />
+                    <input form="commitments-save" name={'priority_' + r.id} type="number" min={1} defaultValue={r.priority ?? ''} style={{ width: 60 }} aria-label={`${r.brand} priority`} placeholder="3" />
+                  </div>
                 </td>
                 <td>
                   <form action={deleteCommitment}>
@@ -185,6 +202,13 @@ async function CommitmentsTab({ m }: { m: MonthRow }) {
           </tbody>
         </table>
       </div>
+      {rows.length > 0 && (
+        <form id="commitments-save" action={saveCommitments} className="matrix-save">
+          <input type="hidden" name="monthId" value={m.id} />
+          <span className="small muted">Change any sessions or priorities above, then save them all at once.</span>
+          <button className="primary" type="submit">Save commitments</button>
+        </form>
+      )}
       <div className="card">
         <h2 style={{ marginTop: 0 }}>Add a commitment</h2>
         <form action={addCommitment}>

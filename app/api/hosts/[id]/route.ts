@@ -2,11 +2,13 @@ import { NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { getUser } from '@/lib/auth';
 import { query, one } from '@/lib/db';
+import { parsePctInput } from '@/lib/format';
 
 /**
  * Ops only: quick edits from the Hosts grid.
  * Body { brandId, level: 'preferred' | 'regular' | 'excluded' } sets one brand preference;
  * body { active: boolean } switches the host on or off for scheduling;
+ * body { maxStreams, maxBrandPct } sets the monthly cap and max share of one brand ("40%" or 0.4);
  * body { rooms: string[] } sets the rooms the host can use (all rooms is stored as "no limit").
  */
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -19,6 +21,17 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   if (typeof body.active === 'boolean') {
     await query('UPDATE hosts SET active = $2 WHERE id = $1', [hostId, body.active]);
+  } else if ('maxStreams' in body || 'maxBrandPct' in body) {
+    if ('maxStreams' in body) {
+      const cap = Number(body.maxStreams);
+      if (body.maxStreams === '' || body.maxStreams == null || !Number.isInteger(cap) || cap < 0) return NextResponse.json({ error: 'Max / month must be a whole number' }, { status: 400 });
+      await query('UPDATE hosts SET max_streams_month = $2 WHERE id = $1', [hostId, cap]);
+    }
+    if ('maxBrandPct' in body) {
+      const p = parsePctInput(String(body.maxBrandPct ?? ''));
+      if (p == null || p <= 0) return NextResponse.json({ error: 'Max % per brand must be above 0%' }, { status: 400 });
+      await query('UPDATE hosts SET max_brand_pct = $2 WHERE id = $1', [hostId, p]);
+    }
   } else if (Array.isArray(body.rooms)) {
     const all = (await query('SELECT name FROM rooms')).map(r => r.name as string);
     const wanted = all.filter(r => body.rooms.some((x: unknown) => String(x).toLowerCase() === r.toLowerCase()));

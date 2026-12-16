@@ -25,10 +25,18 @@ const LEVEL_NAME: Record<Level, string> = { preferred: 'Preferred', regular: 'Re
  * Hosts grid with in-place editing: each brand cell and the Status column are dropdowns. Changes
  * are highlighted and saved together with Save (or thrown away with Discard). Headers (and the host column) stay visible while scrolling.
  */
-export default function HostMatrix({ hosts, brands, prefs, rooms, sort, dir, view: initialView }: {
+type View = 'brands' | 'rooms' | 'caps';
+const VIEWS: { id: View; label: string; icon: string }[] = [
+  { id: 'brands', label: 'Brands', icon: 'M4 7h16M4 12h16M4 17h10' },
+  { id: 'rooms', label: 'Rooms', icon: 'M4 20V6l8-3 8 3v14M9 20v-5h6v5' },
+  { id: 'caps', label: 'Max commitment', icon: 'M4 20h16M7 16V10M12 16V5M17 16v-8' },
+];
+
+export default function HostMatrix({ hosts, brands, prefs, rooms, months, sort, dir, view: initialView }: {
   hosts: MatrixHost[];
   rooms: { name: string; status: string }[];
-  view: 'brands' | 'rooms';
+  months: { id: number; label: string; total: number }[];
+  view: View;
   brands: { id: number; name: string }[];
   prefs: Record<string, Level>; // "hostId|brandId"
   sort: string;
@@ -42,14 +50,21 @@ export default function HostMatrix({ hosts, brands, prefs, rooms, sort, dir, vie
   const roomSets = () => Object.fromEntries(hosts.map(h => [h.id, [...h.rooms].sort().join('|')]));
   const [savedRooms, setSavedRooms] = useState<Record<number, string>>(roomSets);
   const [hostRooms, setHostRooms] = useState<Record<number, string>>(roomSets);
-  const [view, setView] = useState(initialView);
+  const [view, setView] = useState<View>(initialView);
+  const capsOf = () => Object.fromEntries(hosts.map(h => [h.id, { max: h.maxStreams == null ? '' : String(h.maxStreams), pct: h.maxBrandPct }])) as Record<number, { max: string; pct: string }>;
+  const [savedCaps, setSavedCaps] = useState(capsOf);
+  const [caps, setCaps] = useState(capsOf);
+  const [monthId, setMonthId] = useState(months[0]?.id ?? 0);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null);
 
   const changedLevels = Object.keys(levels).filter(k => (levels[k] || 'excluded') !== (savedLevels[k] || 'excluded'));
   const changedActive = Object.keys(active).map(Number).filter(id => active[id] !== savedActive[id]);
   const changedRooms = Object.keys(hostRooms).map(Number).filter(id => hostRooms[id] !== savedRooms[id]);
-  const dirty = changedLevels.length + changedActive.length + changedRooms.length;
+  const normPct = (v: string) => { const t = v.trim(); if (!t) return ''; const n = parseFloat(t); return Number.isFinite(n) ? String(Math.round((t.includes('%') || n > 1 ? n : n * 100) * 10) / 10) : t; };
+  const changedCaps = Object.keys(caps).map(Number).filter(id => caps[id].max.trim() !== savedCaps[id].max || normPct(caps[id].pct) !== normPct(savedCaps[id].pct));
+  const setCap = (id: number, field: 'max' | 'pct', v: string) => { setMsg(null); setCaps(c => ({ ...c, [id]: { ...c[id], [field]: v } })); };
+  const dirty = changedLevels.length + changedActive.length + changedRooms.length + changedCaps.length;
   const has = (hostId: number, room: string) => (hostRooms[hostId] || '').split('|').includes(room);
   const toggleRoom = (hostId: number, room: string) => {
     setMsg(null);
@@ -59,10 +74,10 @@ export default function HostMatrix({ hosts, brands, prefs, rooms, sort, dir, vie
       return { ...r, [hostId]: next.sort().join('|') };
     });
   };
-  const switchView = (v: 'brands' | 'rooms') => {
+  const switchView = (v: View) => {
     setView(v);
     const u = new URL(window.location.href);
-    if (v === 'rooms') u.searchParams.set('view', 'rooms'); else u.searchParams.delete('view');
+    if (v !== 'brands') u.searchParams.set('view', v); else u.searchParams.delete('view');
     window.history.replaceState(null, '', u);
   };
 
@@ -76,7 +91,7 @@ export default function HostMatrix({ hosts, brands, prefs, rooms, sort, dir, vie
 
   const setLevel = (hostId: number, brandId: number, level: Level) => { setMsg(null); setLevels(l => ({ ...l, [hostId + '|' + brandId]: level })); };
   const setHostActive = (hostId: number, value: boolean) => { setMsg(null); setActive(a => ({ ...a, [hostId]: value })); };
-  const discard = () => { setLevels(savedLevels); setActive(savedActive); setHostRooms(savedRooms); setMsg(null); };
+  const discard = () => { setLevels(savedLevels); setActive(savedActive); setHostRooms(savedRooms); setCaps(savedCaps); setMsg(null); };
 
   async function save() {
     const empty = changedRooms.filter(id => !hostRooms[id]);
@@ -87,6 +102,7 @@ export default function HostMatrix({ hosts, brands, prefs, rooms, sort, dir, vie
     setBusy(true); setMsg(null);
     const jobs: { hostId: number; body: object; done: () => void }[] = [
       ...changedActive.map(id => ({ hostId: id, body: { active: active[id] }, done: () => setSavedActive(a => ({ ...a, [id]: active[id] })) })),
+      ...changedCaps.map(id => ({ hostId: id, body: { maxStreams: caps[id].max.trim(), maxBrandPct: caps[id].pct.trim() }, done: () => setSavedCaps(c => ({ ...c, [id]: { max: caps[id].max.trim(), pct: normPct(caps[id].pct) + '%' } })) })),
       ...changedRooms.map(id => ({ hostId: id, body: { rooms: hostRooms[id].split('|') }, done: () => setSavedRooms(r => ({ ...r, [id]: hostRooms[id] })) })),
       ...changedLevels.map(k => {
         const [hostId, brandId] = k.split('|').map(Number);
@@ -119,15 +135,21 @@ export default function HostMatrix({ hosts, brands, prefs, rooms, sort, dir, vie
     </div>
   );
 
-  const params = view === 'rooms' ? { view: 'rooms' } : {};
-  const activeHosts = hosts.filter(h => active[h.id]);
+  const params = view === 'brands' ? {} : { view };
+  const capTotal = activeHosts0(hosts, active).reduce((a, h) => a + (parseInt(caps[h.id]?.max, 10) || 0), 0);
+  const month = months.find(x => x.id === monthId);
+  const activeHosts = activeHosts0(hosts, active);
 
   return (
     <>
       <div className="matrix-head">
         <div className="tabs" role="tablist" aria-label="Host fit view">
-          <button type="button" role="tab" aria-selected={view === 'brands'} className={view === 'brands' ? 'on' : ''} onClick={() => switchView('brands')}>Brands</button>
-          <button type="button" role="tab" aria-selected={view === 'rooms'} className={view === 'rooms' ? 'on' : ''} onClick={() => switchView('rooms')}>Rooms</button>
+          {VIEWS.map(v => (
+            <button key={v.id} type="button" role="tab" aria-selected={view === v.id} className={'view-' + v.id + (view === v.id ? ' on' : '')} onClick={() => switchView(v.id)}>
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={v.icon} /></svg>
+              {v.label}
+            </button>
+          ))}
         </div>
         {bar}
       </div>
@@ -143,7 +165,7 @@ export default function HostMatrix({ hosts, brands, prefs, rooms, sort, dir, vie
               <th>Platforms</th>
               {view === 'brands'
                 ? brands.map(b => <th key={b.id} className="brand-col"><span>{b.name}</span></th>)
-                : rooms.map(r => (
+                : view === 'rooms' && rooms.map(r => (
                   <th key={r.name} className="brand-col room-col" title={r.status !== 'available' ? `${r.name}: ${r.status}` : undefined}>
                     <span>{r.name}{r.status !== 'available' ? ' *' : ''}</span>
                   </th>
@@ -170,8 +192,17 @@ export default function HostMatrix({ hosts, brands, prefs, rooms, sort, dir, vie
                     </select>
                   </td>
                   <td className="h small">{h.login ?? <span className="muted">none</span>}</td>
-                  <td className="num">{h.maxStreams ?? '–'}</td>
-                  <td className="num">{h.maxBrandPct || '–'}</td>
+                  {view === 'caps' ? <>
+                    <td className={'num cap-cell' + (caps[h.id].max.trim() !== savedCaps[h.id].max ? ' dirty' : '')}>
+                      <input type="number" min={0} step={1} value={caps[h.id].max} aria-label={`${h.name} max streams per month`} onChange={e => setCap(h.id, 'max', e.target.value)} />
+                    </td>
+                    <td className={'num cap-cell' + (normPct(caps[h.id].pct) !== normPct(savedCaps[h.id].pct) ? ' dirty' : '')}>
+                      <input type="text" inputMode="decimal" value={caps[h.id].pct} placeholder="40%" aria-label={`${h.name} max % per brand`} onChange={e => setCap(h.id, 'pct', e.target.value)} />
+                    </td>
+                  </> : <>
+                    <td className="num">{caps[h.id].max || '–'}</td>
+                    <td className="num">{caps[h.id].pct || '–'}</td>
+                  </>}
                   <td className="h small">{h.platforms}</td>
                   {view === 'rooms' && rooms.map(r => {
                     const on2 = has(h.id, r.name);
@@ -201,6 +232,27 @@ export default function HostMatrix({ hosts, brands, prefs, rooms, sort, dir, vie
               );
             })}
           </tbody>
+          {view === 'caps' && (
+            <tfoot>
+              <tr>
+                <td className="h sticky-col small"><strong>Active hosts&rsquo; total</strong></td>
+                <td colSpan={2} className="h small">
+                  {months.length > 0 && <>
+                    Compare with{' '}
+                    <select value={monthId} onChange={e => setMonthId(Number(e.target.value))} aria-label="Month to compare">
+                      {months.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
+                    </select>
+                  </>}
+                </td>
+                <td className="num"><strong>{capTotal}</strong></td>
+                <td colSpan={2} className="h small">
+                  {month && <span className={capTotal >= month.total ? 'ok-text' : 'bad-text'}>
+                    {month.label} commitments: <strong>{month.total}</strong> sessions &middot; {capTotal >= month.total ? `${capTotal - month.total} spare` : `${month.total - capTotal} short`}
+                  </span>}
+                </td>
+              </tr>
+            </tfoot>
+          )}
           {view === 'rooms' && (
             <tfoot>
               <tr>
@@ -222,3 +274,5 @@ export default function HostMatrix({ hosts, brands, prefs, rooms, sort, dir, vie
     </>
   );
 }
+
+function activeHosts0(hosts: MatrixHost[], active: Record<number, boolean>) { return hosts.filter(h => active[h.id]); }

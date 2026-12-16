@@ -123,12 +123,23 @@ export async function addCommitment(f: FormData) {
   back(`/admin/months/${id}?tab=commitments`, 'Commitment added');
 }
 
-export async function updateCommitmentQty(f: FormData) {
+/** Saves every commitment line's sessions and priority on the Commitments tab in one go. */
+export async function saveCommitments(f: FormData) {
   await requireAdmin();
-  const qty = n(f, 'qty'), priority = n(f, 'priority');
-  if (qty == null || !Number.isInteger(qty) || qty < 0) back(`/admin/months/${n(f, 'monthId')}?tab=commitments`, 'Sessions must be a whole number', 'bad');
-  await query('UPDATE commitments SET qty = $2, priority = $3 WHERE id = $1', [n(f, 'id'), qty, priority]);
-  back(`/admin/months/${n(f, 'monthId')}?tab=commitments`, 'Commitment updated');
+  const monthId = n(f, 'monthId');
+  const path = `/admin/months/${monthId}?tab=commitments`;
+  const rows = await query('SELECT id, qty, priority FROM commitments WHERE month_id = $1', [monthId]);
+  const changes: { id: number; qty: number; priority: number | null }[] = [];
+  for (const r of rows) {
+    if (!f.has('qty_' + r.id)) continue;
+    const qty = n(f, 'qty_' + r.id), priority = n(f, 'priority_' + r.id);
+    if (qty == null || !Number.isInteger(qty) || qty < 0) back(path, 'Sessions must be a whole number of 0 or more', 'bad');
+    if (priority != null && (!Number.isInteger(priority) || priority < 1)) back(path, 'Priority must be a whole number of 1 or more', 'bad');
+    if (qty !== r.qty || (priority ?? null) !== (r.priority ?? null)) changes.push({ id: r.id, qty: qty!, priority: priority ?? null });
+  }
+  if (!changes.length) back(path, 'Nothing changed');
+  await tx(async c => { for (const ch of changes) await c.query('UPDATE commitments SET qty = $2, priority = $3 WHERE id = $1', [ch.id, ch.qty, ch.priority]); });
+  back(path, `Saved ${changes.length} commitment${changes.length === 1 ? '' : 's'}`);
 }
 
 export async function deleteCommitment(f: FormData) {

@@ -1037,3 +1037,17 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .hosts-matrix th.room-col { min-width: 64px; }
 .hosts-matrix th.room-col span { max-height: 150px; }
 .hosts-matrix tfoot td { border-top: 2px solid var(--border); background: var(--surface-alt); text-align: center; }
+/* Commitments: sessions per brand */
+.brand-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin: 0 0 16px; }
+.brand-tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md, 10px); padding: 10px 12px; }
+.brand-tile .bt-name { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); }
+.brand-tile .bt-n { font-size: 22px; font-weight: 700; margin: 2px 0; }
+.brand-tile .bt-n span { font-size: 12px; font-weight: 500; color: var(--text-secondary); }
+/* Hosts view tabs: each view has its own colour when selected */
+.tabs button { display: inline-flex; align-items: center; gap: 6px; }
+.tabs button.view-brands.on { background: var(--good); color: #fff; }
+.tabs button.view-rooms.on { background: var(--accent); color: #fff; }
+.tabs button.view-caps.on { background: #7c3aed; color: #fff; }
+.cap-cell { padding: 2px 6px; }
+.cap-cell input { width: 72px; text-align: right; padding: 4px 6px; }
+.cap-cell.dirty input { outline: 2px solid var(--accent); font-style: italic; }

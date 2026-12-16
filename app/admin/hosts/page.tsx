@@ -1,4 +1,6 @@
 import { query } from '@/lib/db';
+import { monthLabel } from '@/lib/data';
+import { todaySG } from '@/lib/availabilityAccess';
 import { pct } from '@/lib/format';
 import Flash from '@/components/Flash';
 import HostMatrix from '@/components/HostMatrix';
@@ -7,12 +9,14 @@ import { createHost, importHostContacts } from '../actions';
 
 export default async function HostsPage({ searchParams }: { searchParams: Promise<{ ok?: string; bad?: string; sort?: string; dir?: string; view?: string }> }) {
   const sp = await searchParams;
-  const [hostRows, brands, prefs, users, rooms] = await Promise.all([
+  const [hostRows, brands, prefs, users, rooms, monthTotals] = await Promise.all([
     query('SELECT * FROM hosts ORDER BY active DESC, name'),
     query('SELECT id, name FROM brands ORDER BY sort_order, name'),
     query('SELECT host_id, brand_id, level FROM host_brand_prefs'),
     query("SELECT host_id, email FROM users WHERE role = 'host'"),
     query('SELECT name, status FROM rooms ORDER BY sort_order, id'),
+    query(`SELECT m.id, m.year, m.month, coalesce(sum(c.qty), 0)::int AS total FROM months m LEFT JOIN commitments c ON c.month_id = m.id
+      WHERE m.year * 12 + m.month >= $1 GROUP BY m.id ORDER BY m.year, m.month`, [(() => { const [y, mo] = todaySG().split('-').map(Number); return y * 12 + mo - 1; })()]),
   ]);
   const login = new Map(users.map(u => [u.host_id, u.email]));
   const { sort, dir } = readSort(sp, ['host', 'status', 'login', 'max', 'pct'], 'host');
@@ -30,8 +34,9 @@ export default async function HostsPage({ searchParams }: { searchParams: Promis
         <div>
           <h1>Hosts</h1>
           <p className="muted">
-            Switch between <strong>Brands</strong> and <strong>Rooms</strong> above the grid. In Brands, set a cell to <strong>P</strong> (Preferred), <strong>R</strong> (Regular) or <strong>&ndash;</strong> (Excluded, never scheduled).
-            In Rooms, click a cell to allow (<strong>&#10003;</strong>) or block (<strong>&ndash;</strong>) that room for the host. Then press <strong>Save</strong>. Changed cells are outlined until saved. Click a name for caps, platforms and login.
+            Switch between <strong>Brands</strong>, <strong>Rooms</strong> and <strong>Max commitment</strong> above the grid. In Brands, set a cell to <strong>P</strong> (Preferred), <strong>R</strong> (Regular) or <strong>&ndash;</strong> (Excluded, never scheduled).
+            In Rooms, click a cell to allow (<strong>&#10003;</strong>) or block (<strong>&ndash;</strong>) that room for the host.
+            In Max commitment, edit each host&rsquo;s monthly stream cap and max share of one brand. Then press <strong>Save</strong>. Changed cells are outlined until saved. Click a name for caps, platforms and login.
           </p>
         </div>
         <form action={createHost} className="inline">
@@ -62,7 +67,8 @@ export default async function HostsPage({ searchParams }: { searchParams: Promis
         );
       })()}
       <HostMatrix
-        sort={sort} dir={dir} view={sp.view === 'rooms' ? 'rooms' : 'brands'}
+        sort={sort} dir={dir} view={sp.view === 'rooms' ? 'rooms' : sp.view === 'caps' ? 'caps' : 'brands'}
+        months={monthTotals.map(x => ({ id: x.id, label: monthLabel(x.year, x.month), total: x.total }))}
         rooms={rooms.map(r => ({ name: r.name, status: r.status }))}
         brands={brands.map(b => ({ id: b.id, name: b.name }))}
         prefs={Object.fromEntries(prefs.map(p => [p.host_id + '|' + p.brand_id, p.level]))}
