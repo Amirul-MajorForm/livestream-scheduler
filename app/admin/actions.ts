@@ -433,7 +433,7 @@ async function applyOne(runId: number, streamId: number, to: { date: string; sta
     [streamId, runId, slot.date, slot.start_min, slot.end_min, slot.room]);
   const after = { ...before, date: slot.date, start_min: slot.start_min, end_min: slot.end_min, room: slot.room };
   await rekey(before.month_id, streamKey(before), streamKey(after));
-  const reason = 'Suggested from past sales: ' + before.brand + ' BAU makes about $' + Math.round(slot.gph) + '/h at ' + hhmm(slot.start_min)
+  const reason = 'Suggested from past sales: ' + before.brand + (String(before.period).toUpperCase() === 'MEGA' ? ' Mega' : ' BAU') + ' makes about $' + Math.round(slot.gph) + '/h at ' + hhmm(slot.start_min)
     + ' on that day vs $' + Math.round(sg.from.gph) + '/h before (est. +$' + Math.round(slot.gain) + ')';
   await logStream(before.month_id, streamKey(after), runId, 'Edited', describeChange(before, after) + '. ' + reason, author);
   await query(`INSERT INTO suggestion_actions (run_id, stream_id, action, from_date, from_start, from_end, from_room, to_date, to_start, to_end, to_room, gain, reason, author)

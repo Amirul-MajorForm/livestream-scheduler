@@ -318,7 +318,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
       <InsightsPanel runId={run.id} suggestions={insights.suggestions} applied={insights.applied} history={insights.history}
         returnTo={qs({ ins: '1', ic: sp.ic })} minConf={minConf} open={sp.ins === '1'} pastCount={insights.pastCount}
         pastFrom={insights.pastFrom} pastTo={insights.pastTo}
-        tentativeBau={streams.filter(x => x.status === 'tentative' && x.period === 'BAU' && !x.fixed && String(x.date).slice(0, 10) >= todaySG()).length} />
+        tentative={streams.filter(x => x.status === 'tentative' && !x.fixed && String(x.date).slice(0, 10) >= todaySG()).length} />
 
       <details className="brand-section" open data-tour="brand-tiles">
         <summary>

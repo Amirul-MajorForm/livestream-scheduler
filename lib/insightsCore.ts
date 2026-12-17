@@ -4,7 +4,10 @@
  * so it can be tested. Nothing here changes the schedule; it only proposes moves.
  */
 
-export interface PastSale { brand: string; date: string; start_min: number; end_min: number; gmv: number }
+export interface PastSale { brand: string; period: string; date: string; start_min: number; end_min: number; gmv: number }
+
+/** History is kept per brand and period: BAU and Mega sell very differently. */
+export const histKey = (brand: string, period: string) => brand.toLowerCase() + '|' + (String(period).toUpperCase() === 'MEGA' ? 'MEGA' : 'BAU');
 
 export interface BrandHistory {
   /** Median sales per hour of all the brand's past BAU streams. */
@@ -32,7 +35,7 @@ export function buildHistory(rows: PastSale[]): Map<string, BrandHistory> {
     const hrs = (r.end_min - r.start_min) / 60;
     if (!(hrs > 0) || !(r.gmv > 0)) continue;
     const gph = r.gmv / hrs;
-    const k = r.brand.toLowerCase();
+    const k = histKey(r.brand, r.period);
     const b = by.get(k) ?? { all: [] as number[], hours: new Map<number, number[]>(), days: new Map<number, number[]>() };
     b.all.push(gph);
     const h = Math.floor(r.start_min / 60) % 24;
@@ -49,11 +52,14 @@ export function buildHistory(rows: PastSale[]): Map<string, BrandHistory> {
   return out;
 }
 
-/** Expected sales per hour for a brand starting at this hour on this weekday, with the streams behind it. */
-export function estimate(h: BrandHistory, startMin: number, date: string) {
+/**
+ * Expected sales per hour for a brand starting at this hour on this weekday, with the streams behind it.
+ * Mega days are driven by the sale, not the weekday, so they use the start time only.
+ */
+export function estimate(h: BrandHistory, startMin: number, date: string, useDay = true) {
   const hr = h.hours.get(Math.floor(startMin / 60) % 24);
   if (!hr) return null;
-  const day = h.days.get(isoDow(date));
+  const day = useDay ? h.days.get(isoDow(date)) : undefined;
   const factor = day && h.median > 0 ? day.med / h.median : 1;
   return { gph: hr.med * factor, nHour: hr.n, nDay: day?.n ?? 0 };
 }
@@ -64,7 +70,7 @@ export const CONF_RANK: Record<Confidence, number> = { high: 3, medium: 2, low: 
 export interface PlanStream {
   id: number; date: string; start_min: number; end_min: number; brand: string; platform: string;
   host_id: number | null; host_name: string; room: string; status: string; period: string; fixed: boolean;
-  phone?: string; computer?: string;
+  phone?: string; computer?: string; sale?: string;
 }
 export interface PlanHost { id: number; gender: string; allowedRooms: string[] | null }
 export interface PlanRules {
@@ -73,7 +79,7 @@ export interface PlanRules {
 }
 export interface Slot { date: string; start_min: number; end_min: number; room: string; gph: number; gain: number }
 export interface Suggestion {
-  streamId: number; brand: string; host: string; platform: string;
+  streamId: number; brand: string; host: string; platform: string; period: 'BAU' | 'MEGA'; sale: string;
   from: { date: string; start_min: number; end_min: number; room: string; gph: number };
   to: Slot; alternatives: Slot[];
   gain: number; gainPerHour: number; confidence: Confidence;
@@ -91,15 +97,21 @@ const overlap = (a: { start_min: number; end_min: number }, b: { start_min: numb
  */
 export function suggestMoves(input: {
   streams: PlanStream[]; history: Map<string, BrandHistory>; hosts: Map<number, PlanHost>;
-  rooms: { name: string; status: string }[]; rules: PlanRules; saleDays: Set<string>; dates: string[];
+  rooms: { name: string; status: string }[]; rules: PlanRules;
+  /** Sale name on each Mega day of the month (date → name). Every other date is a BAU day. */
+  saleByDate: Map<string, string>;
+  /** Sale names a Mega stream may move to and still count toward the same commitment. */
+  megaSalesFor?: (s: PlanStream) => Set<string>;
+  dates: string[];
   today: string; available: (hostId: number, date: string, start: number, end: number) => boolean;
   skip?: Set<number>;
 }): Suggestion[] {
   const { history, hosts, rules } = input;
   const live = input.streams.filter(s => s.status !== 'cancelled');
   const roomOk = input.rooms.filter(r => r.status !== 'unavailable');
-  const candidates = live.filter(s => s.status === 'tentative' && s.period === 'BAU' && !s.fixed && s.host_id != null
-    && s.date >= input.today && !input.skip?.has(s.id) && history.has(s.brand.toLowerCase()));
+  const megaOf = (s: PlanStream) => String(s.period).toUpperCase() === 'MEGA';
+  const candidates = live.filter(s => s.status === 'tentative' && !s.fixed && s.host_id != null
+    && s.date >= input.today && !input.skip?.has(s.id) && history.has(histKey(s.brand, s.period)));
 
   // Every possible move, best first; then take them greedily so moves don't collide.
   const all: { s: PlanStream; slots: Slot[]; cur: ReturnType<typeof estimate> & {}; conf: Confidence; best: Slot; ev: Suggestion['evidence'] }[] = [];
@@ -134,18 +146,23 @@ export function suggestMoves(input: {
   };
 
   for (const s of candidates) {
-    const h = history.get(s.brand.toLowerCase())!;
-    const cur = estimate(h, s.start_min, s.date);
+    const mega = megaOf(s);
+    const h = history.get(histKey(s.brand, s.period))!;
+    const cur = estimate(h, s.start_min, s.date, !mega);
     if (!cur) continue;
     const len = s.end_min - s.start_min;
     const slots: Slot[] = [];
+    // BAU stays on BAU days; Mega stays on the sale days its commitment covers.
+    const megaOk = mega ? (input.megaSalesFor?.(s) ?? new Set([String(s.sale || input.saleByDate.get(s.date) || '')])) : null;
     for (const date of input.dates) {
-      if (date < input.today || input.saleDays.has(date)) continue;
-      if (isoDow(date) === 5 && rules.fridayBau !== 'allow') continue;
+      if (date < input.today) continue;
+      const sale = input.saleByDate.get(date);
+      if (mega ? !(sale && megaOk!.has(sale)) : sale != null) continue;
+      if (!mega && isoDow(date) === 5 && rules.fridayBau !== 'allow') continue;
       for (const hr of h.hours.keys()) {
         const start = hr * 60, end = start + len;
         if (end > 24 * 60 || (date === s.date && start === s.start_min)) continue;
-        const est = estimate(h, start, date);
+        const est = estimate(h, start, date, !mega);
         if (!est) continue;
         const gainH = est.gph - cur.gph;
         if (gainH < Math.max(40, cur.gph * 0.15)) continue;
@@ -156,18 +173,21 @@ export function suggestMoves(input: {
       }
     }
     if (!slots.length) continue;
-    // Prefer bigger gains; on a near tie, stay on the same day, then the closest date.
-    slots.sort((a, b) => (b.gain - a.gain) || ((a.date === s.date ? 0 : 1) - (b.date === s.date ? 0 : 1)) || a.date.localeCompare(b.date));
+    // A better time on the same day always comes first; another day only when that day has nothing better free.
+    // Within each group, the bigger gain wins, then the nearest date.
+    const away = (x: Slot) => (x.date === s.date ? 0 : 1);
+    slots.sort((a, b) => (away(a) - away(b)) || (b.gain - a.gain) || a.date.localeCompare(b.date));
     const best = slots[0];
     const nh = h.hours.get(Math.floor(best.start_min / 60))!.n;
     const dayChanged = best.date !== s.date;
     const ev = { nCurHour: cur.nHour, nNewHour: nh, nCurDay: cur.nDay, nNewDay: h.days.get(isoDow(best.date))?.n ?? 0 };
-    const weakest = Math.min(ev.nCurHour, ev.nNewHour, ...(dayChanged && isoDow(best.date) !== isoDow(s.date) ? [ev.nCurDay || 0, ev.nNewDay || 0] : []));
+    const weakest = Math.min(ev.nCurHour, ev.nNewHour, ...(!mega && dayChanged && isoDow(best.date) !== isoDow(s.date) ? [ev.nCurDay || 0, ev.nNewDay || 0] : []));
     const conf: Confidence = weakest >= 15 ? 'high' : weakest >= 8 ? 'medium' : 'low';
     all.push({ s, slots, cur, conf, best, ev });
   }
 
-  all.sort((a, b) => b.best.gain - a.best.gain);
+  // Hand out slots to the biggest gains first, same-day moves before moves to another day.
+  all.sort((a, b) => ((a.best.date === a.s.date ? 0 : 1) - (b.best.date === b.s.date ? 0 : 1)) || (b.best.gain - a.best.gain));
   const out: Suggestion[] = [];
   for (const c of all) {
     // Re-check against moves already taken, and keep the first slot that still fits.
@@ -183,6 +203,7 @@ export function suggestMoves(input: {
     const sameDay = to.date === c.s.date, sameTime = to.start_min === c.s.start_min;
     out.push({
       streamId: c.s.id, brand: c.s.brand, host: c.s.host_name, platform: c.s.platform,
+      period: megaOf(c.s) ? 'MEGA' : 'BAU', sale: megaOf(c.s) ? String(c.s.sale || input.saleByDate.get(c.s.date) || '') : '',
       from: { date: c.s.date, start_min: c.s.start_min, end_min: c.s.end_min, room: c.s.room, gph: c.cur.gph },
       to, alternatives: free.slice(1).filter(a => a.date !== to.date || a.start_min !== to.start_min).slice(0, 2),
       gain: to.gain, gainPerHour: to.gph - c.cur.gph, confidence: to === c.best ? c.conf : c.conf === 'high' ? 'medium' : c.conf,

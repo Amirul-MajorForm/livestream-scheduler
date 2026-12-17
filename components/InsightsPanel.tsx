@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { fmtDate, fmtRange } from '@/lib/format';
-import { isoDow, type BrandHistory, type Suggestion } from '@/lib/insightsCore';
+import { isoDow, histKey, type BrandHistory, type Suggestion } from '@/lib/insightsCore';
 import { applySuggestion, applyHighSuggestions, dismissSuggestion, undoSuggestion } from '@/app/admin/actions';
 
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-SG');
@@ -27,9 +27,9 @@ function Bars({ items }: { items: { key: string; label: string; n: number; v: nu
   );
 }
 
-export default function InsightsPanel({ runId, suggestions, applied, history, returnTo, minConf, open, pastCount, pastFrom, pastTo, tentativeBau }: {
+export default function InsightsPanel({ runId, suggestions, applied, history, returnTo, minConf, open, pastCount, pastFrom, pastTo, tentative }: {
   runId: number; suggestions: Suggestion[]; applied: any[]; history: Map<string, BrandHistory>; returnTo: string;
-  minConf: 'medium' | 'low' | 'high'; open: boolean; pastCount: number; pastFrom?: string; pastTo?: string; tentativeBau: number;
+  minConf: 'medium' | 'low' | 'high'; open: boolean; pastCount: number; pastFrom?: string; pastTo?: string; tentative: number;
 }) {
   const rank = { high: 3, medium: 2, low: 1 } as const;
   const shown = suggestions.filter(s => rank[s.confidence] >= rank[minConf]);
@@ -62,9 +62,10 @@ export default function InsightsPanel({ runId, suggestions, applied, history, re
       <div className="ins-body">
         <div className="ins-head">
           <p className="small muted" style={{ margin: 0 }}>
-            Checked {tentativeBau} tentative BAU stream{tentativeBau === 1 ? '' : 's'} against {pastCount.toLocaleString('en-SG')} past BAU streams with sales
+            Checked {tentative} tentative stream{tentative === 1 ? '' : 's'} against {pastCount.toLocaleString('en-SG')} past streams with sales
             {pastFrom ? ` (${fmtDate(pastFrom, true)} to ${fmtDate(pastTo!, true)})` : ''}. A suggestion keeps the same host, length, platform and commitment,
-            and only uses a slot where the host is available, a room is free and your planning rules hold. Confirmed, pre-planned and Mega streams are never moved.
+            and only uses a slot where the host is available, a room is free and your planning rules hold. A better time on the same day always comes first; another day is
+            suggested only when that day has nothing better free. BAU streams stay on BAU days, and Mega streams stay on the sale days of their commitment. Confirmed and pre-planned streams are never moved.
           </p>
           <div className="ins-controls">
             <span className="seg" role="tablist" aria-label="Confidence">
@@ -82,19 +83,20 @@ export default function InsightsPanel({ runId, suggestions, applied, history, re
         </div>
 
         {shown.map(s => {
-          const h = history.get(s.brand.toLowerCase());
+          const h = history.get(histKey(s.brand, s.period));
+          const mega = s.period === 'MEGA';
           const dayMoved = isoDow(s.to.date) !== isoDow(s.from.date);
           const curH = Math.floor(s.from.start_min / 60), newH = Math.floor(s.to.start_min / 60);
           const hours = h ? [...h.hours.entries()].sort((a, b) => a[0] - b[0]) : [];
           const days = h ? [...h.days.entries()].sort((a, b) => a[0] - b[0]) : [];
-          const title = s.kind === 'time' ? 'Move to a better time' : s.kind === 'day' ? 'Move to a stronger day' : 'Move to a better time and day';
+          const title = s.kind === 'time' ? 'Better time, same day' : mega ? 'Move to another ' + (s.sale ? 'sale day' : 'Mega day') : s.kind === 'day' ? 'Move to a stronger day' : 'Move to a better time and day';
           const hrCur = h?.hours.get(curH), hrNew = h?.hours.get(newH);
           const dCur = h?.days.get(isoDow(s.from.date)), dNew = h?.days.get(isoDow(s.to.date));
           return (
             <div key={s.streamId} className="ins-card" id={'sugg-' + s.streamId}>
               <div className="ins-top">
                 <div>
-                  <div className="ins-title"><span className="brand-pill">{s.brand}</span> {title} <span className={'ins-conf ' + s.confidence}>{CONF_LABEL[s.confidence]}</span></div>
+                  <div className="ins-title"><span className="brand-pill">{s.brand}</span> <span className={'badge' + (mega ? ' mega' : '')}>{mega ? 'MEGA' : 'BAU'}</span> {title} <span className={'ins-conf ' + s.confidence}>{CONF_LABEL[s.confidence]}</span></div>
                   <div className="ins-move">
                     <div className="ins-slot"><span>Now</span><strong>{fmtDate(s.from.date)} · {fmtRange(s.from.start_min, s.from.end_min)}</strong>{s.host} · {s.platform}{s.from.room ? ' · ' + s.from.room : ''}</div>
                     <span className="ins-arrow" aria-hidden="true">&rarr;</span>
@@ -103,26 +105,27 @@ export default function InsightsPanel({ runId, suggestions, applied, history, re
                 </div>
                 <div className="ins-gain">
                   <div className="big">+{money(s.gain)}</div>
-                  <div className="small muted">estimated for this stream<br />({money(s.gainPerHour)}/h × {Math.round((s.to.end_min - s.to.start_min) / 6) / 10} h)</div>
+                  <div className="small muted">estimated for this stream<br />({money(s.gainPerHour)}/h × {Math.round((s.to.end_min - s.to.start_min) / 6) / 10} h{!mega && s.kind === 'time' ? ', adjusted for ' + DAYS[isoDow(s.to.date)] : ''})</div>
                 </div>
               </div>
               <div className="ins-mid">
                 <div>
                   <p className="small" style={{ margin: '0 0 6px' }}>
-                    {s.brand} BAU streams starting at <strong>{hh(s.to.start_min)} make {money(hrNew?.med || 0)}/h</strong> (median of {hrNew?.n} streams)
+                    {s.brand} {mega ? 'Mega' : 'BAU'} streams starting at <strong>{hh(s.to.start_min)} make {money(hrNew?.med || 0)}/h</strong> (median of {hrNew?.n} streams)
                     {newH !== curH && <> against <strong>{money(hrCur?.med || 0)}/h at {hh(s.from.start_min)}</strong> ({hrCur?.n} streams)</>}.
-                    {dayMoved && dCur && dNew && <> {DAYS[isoDow(s.to.date)]} average {money(dNew.med)}/h ({dNew.n} streams) against {money(dCur.med)}/h on {DAYS[isoDow(s.from.date)]} ({dCur.n}).</>}
+                    {mega && s.to.date !== s.from.date && <> {fmtDate(s.to.date)} is {s.sale ? 'in the same commitment as ' + s.sale : 'another Mega day of this commitment'}.</>}
+                    {!mega && dayMoved && dCur && dNew && <> {DAYS[isoDow(s.to.date)]} average {money(dNew.med)}/h ({dNew.n} streams) against {money(dCur.med)}/h on {DAYS[isoDow(s.from.date)]} ({dCur.n}).</>}
                     {s.confidence !== 'high' && <span className="muted"> {s.confidence === 'low' ? 'Low' : 'Medium'} confidence: some of these figures rest on few streams.</span>}
                   </p>
                   <div className="ins-charts">
                     <Bars items={hours.map(([hr, v]) => ({ key: 'h' + hr, label: String(hr).padStart(2, '0') + ':00', n: v.n, v: v.med, cur: hr === curH, best: hr === newH }))} />
-                    {dayMoved && days.length > 1 && <Bars items={days.map(([d, v]) => ({ key: 'd' + d, label: DOW[d], n: v.n, v: v.med, cur: d === isoDow(s.from.date), best: d === isoDow(s.to.date) }))} />}
+                    {!mega && dayMoved && days.length > 1 && <Bars items={days.map(([d, v]) => ({ key: 'd' + d, label: DOW[d], n: v.n, v: v.med, cur: d === isoDow(s.from.date), best: d === isoDow(s.to.date) }))} />}
                   </div>
                 </div>
                 <ul className="ins-checks">
                   <li><span className="ok-text">&#10003;</span> {s.host} is available {fmtDate(s.to.date)}, {fmtRange(s.to.start_min, s.to.end_min)}</li>
                   <li><span className="ok-text">&#10003;</span> {s.to.room} is free then</li>
-                  <li><span className="ok-text">&#10003;</span> Same brand, platform and BAU, so it counts toward the same commitment</li>
+                  <li><span className="ok-text">&#10003;</span> {mega ? 'Stays on a sale day of the same Mega commitment' : s.to.date === s.from.date ? 'Same day, same brand and platform, so the commitment is unchanged' : 'Moves to another BAU day, same brand and platform, so the commitment is unchanged'}</li>
                   <li><span className="ok-text">&#10003;</span> Within {s.host}&rsquo;s daily limit, with no host, brand or device clash</li>
                 </ul>
               </div>
@@ -131,7 +134,7 @@ export default function InsightsPanel({ runId, suggestions, applied, history, re
                   {s.alternatives.length > 0 && <>Other options: {s.alternatives.map((a, i) => (
                     <form key={i} action={applySuggestion} className="ins-alt">
                       {hidden_('runId', runId)}{hidden_('returnTo', returnTo)}{hidden_('streamId', s.streamId)}{hidden_('date', a.date)}{hidden_('start', a.start_min)}
-                      <button type="submit" className="link" title="Apply this option instead">{fmtDate(a.date)} {hh(a.start_min)} (+{money(a.gain)})</button>
+                      <button type="submit" className="link" title="Apply this option instead">{fmtDate(a.date)} {hh(a.start_min)} (+{money(a.gain)}{a.date !== s.from.date ? ', another day' : ''})</button>
                     </form>
                   ))}</>}
                 </span>
@@ -169,7 +172,7 @@ export default function InsightsPanel({ runId, suggestions, applied, history, re
           </div>
         )}
         <p className="small muted" style={{ margin: '10px 0 0' }}>
-          Estimates use each brand&rsquo;s median sales per hour by start time, adjusted for the weekday, from BAU streams only, so one unusually big stream doesn&rsquo;t skew them.
+          Estimates use each brand&rsquo;s median sales per hour by start time (BAU adjusted for the weekday; Mega kept separate, since sale days sell differently), so one unusually big stream doesn&rsquo;t skew them.
           They don&rsquo;t account for who hosts, so treat them as a guide.
         </p>
       </div>
