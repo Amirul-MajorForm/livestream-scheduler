@@ -417,6 +417,88 @@ async function setStreamDevice(runId: number, id: number, kind: 'phone' | 'compu
   return { ok: true };
 }
 
+/* ---------------- Suggestions from past sales ---------------- */
+
+const hhmm = (m: number) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+
+/** Moves a stream as suggested, after checking the suggestion still stands. Returns an error or null. */
+async function applyOne(runId: number, streamId: number, to: { date: string; start: number }, author: string, sugg?: import('@/lib/insights').Suggestion) {
+  const { loadSuggestions } = await import('@/lib/insights');
+  const sg = sugg ?? (await loadSuggestions(runId)).suggestions.find(x => x.streamId === streamId);
+  const slot = sg && [sg.to, ...sg.alternatives].find(x => x.date === to.date && x.start_min === to.start);
+  if (!sg || !slot) return 'That suggestion no longer applies (the schedule or availability changed). The list has been refreshed.';
+  const before = await streamRow(streamId, runId);
+  if (!before || before.status !== 'tentative') return 'Only tentative streams can be moved by a suggestion.';
+  await query(`UPDATE scheduled_streams SET date = $3, start_min = $4, end_min = $5, room = $6, edited = TRUE WHERE id = $1 AND run_id = $2`,
+    [streamId, runId, slot.date, slot.start_min, slot.end_min, slot.room]);
+  const after = { ...before, date: slot.date, start_min: slot.start_min, end_min: slot.end_min, room: slot.room };
+  await rekey(before.month_id, streamKey(before), streamKey(after));
+  const reason = 'Suggested from past sales: ' + before.brand + ' BAU makes about $' + Math.round(slot.gph) + '/h at ' + hhmm(slot.start_min)
+    + ' on that day vs $' + Math.round(sg.from.gph) + '/h before (est. +$' + Math.round(slot.gain) + ')';
+  await logStream(before.month_id, streamKey(after), runId, 'Edited', describeChange(before, after) + '. ' + reason, author);
+  await query(`INSERT INTO suggestion_actions (run_id, stream_id, action, from_date, from_start, from_end, from_room, to_date, to_start, to_end, to_room, gain, reason, author)
+    VALUES ($1,$2,'applied',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+    [runId, streamId, String(before.date).slice(0, 10), before.start_min, before.end_min, before.room || '', slot.date, slot.start_min, slot.end_min, slot.room, Math.round(slot.gain), reason, author]);
+  return null;
+}
+
+export async function applySuggestion(f: FormData) {
+  const user = await requireAdmin();
+  const runId = n(f, 'runId')!, to = returnPath(f, runId);
+  const err = await applyOne(runId, n(f, 'streamId')!, { date: s(f, 'date'), start: n(f, 'start')! }, user.email);
+  if (err) back(to + '#insights', err, 'bad');
+  revalidatePath(`/admin/runs/${runId}`);
+  back(to + '#insights', 'Stream moved as suggested. It is marked Edited and you can undo it.');
+}
+
+export async function applyHighSuggestions(f: FormData) {
+  const user = await requireAdmin();
+  const runId = n(f, 'runId')!, to = returnPath(f, runId);
+  const { loadSuggestions } = await import('@/lib/insights');
+  const list = (await loadSuggestions(runId)).suggestions.filter(x => x.confidence === 'high');
+  let ok = 0;
+  for (const sg of list) if (!(await applyOne(runId, sg.streamId, { date: sg.to.date, start: sg.to.start_min }, user.email, sg))) ok++;
+  revalidatePath(`/admin/runs/${runId}`);
+  back(to + '#insights', ok ? `Moved ${ok} stream${ok === 1 ? '' : 's'} as suggested` : 'No high-confidence suggestions to apply', ok ? 'ok' : 'bad');
+}
+
+export async function dismissSuggestion(f: FormData) {
+  const user = await requireAdmin();
+  const runId = n(f, 'runId')!, to = returnPath(f, runId);
+  const row = await streamRow(n(f, 'streamId')!, runId);
+  if (!row) back(to, 'That stream is no longer in this version', 'bad');
+  await query(`INSERT INTO suggestion_actions (run_id, stream_id, action, from_date, from_start, from_end, from_room, to_date, to_start, to_end, to_room, author)
+    VALUES ($1,$2,'dismissed',$3,$4,$5,$6,$7,$8,$9,'',$10)`,
+    [runId, row!.id, String(row!.date).slice(0, 10), row!.start_min, row!.end_min, row!.room || '',
+      s(f, 'date') || String(row!.date).slice(0, 10), n(f, 'start') ?? row!.start_min, n(f, 'end') ?? row!.end_min, user.email]);
+  back(to + '#insights', 'Suggestion dismissed');
+}
+
+/** Puts a stream back where it was before an applied suggestion, if that spot is still free. */
+export async function undoSuggestion(f: FormData) {
+  const user = await requireAdmin();
+  const runId = n(f, 'runId')!, to = returnPath(f, runId);
+  const a = await one(`SELECT * FROM suggestion_actions WHERE id = $1 AND run_id = $2 AND action = 'applied'`, [n(f, 'actionId'), runId]);
+  if (!a) back(to, 'Nothing to undo', 'bad');
+  const cur = await streamRow(a!.stream_id, runId);
+  if (!cur) back(to, 'That stream is no longer in this version', 'bad');
+  const fromDate = (a!.from_date instanceof Date ? a!.from_date.toISOString() : String(a!.from_date)).slice(0, 10);
+  const clash = await one(`SELECT id FROM scheduled_streams WHERE run_id = $1 AND id <> $2 AND status <> 'cancelled' AND date = $3
+    AND start_min < $5 AND $4 < end_min AND (host_id = $6 OR ($7 <> '' AND lower(room) = lower($7)))`,
+    [runId, cur!.id, fromDate, a!.from_start, a!.from_end, cur!.host_id, a!.from_room]);
+  if (clash) back(to + '#insights', 'Can’t undo: the host or room is now taken at the original time. Edit the stream by hand instead.', 'bad');
+  await query('UPDATE scheduled_streams SET date = $3, start_min = $4, end_min = $5, room = $6 WHERE id = $1 AND run_id = $2',
+    [cur!.id, runId, fromDate, a!.from_start, a!.from_end, a!.from_room]);
+  const after = { ...cur!, date: fromDate, start_min: a!.from_start, end_min: a!.from_end, room: a!.from_room };
+  await rekey(cur!.month_id, streamKey(cur!), streamKey(after));
+  await logStream(cur!.month_id, streamKey(after), runId, 'Edited', describeChange(cur!, after) + '. Undid a suggested move', user.email);
+  await query(`INSERT INTO suggestion_actions (run_id, stream_id, action, from_date, from_start, from_end, from_room, to_date, to_start, to_end, to_room, author)
+    VALUES ($1,$2,'undone',$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+    [runId, cur!.id, String(cur!.date).slice(0, 10), cur!.start_min, cur!.end_min, cur!.room || '', fromDate, a!.from_start, a!.from_end, a!.from_room, user.email]);
+  revalidatePath(`/admin/runs/${runId}`);
+  back(to + '#insights', 'Move undone');
+}
+
 /* ---------------- Devices (phones and computers) ---------------- */
 
 const DEVICE_KINDS = ['phone', 'computer'];

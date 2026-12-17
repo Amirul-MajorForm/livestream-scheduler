@@ -36,8 +36,11 @@ import { loadBrandColors } from '@/lib/brandPalette';
 import BrandPill from '@/components/BrandPill';
 import { requireAdmin } from '@/lib/auth';
 import { streamKey, canSetStatus } from '@/lib/streamLog';
+import InsightsPanel from '@/components/InsightsPanel';
+import { todaySG } from '@/lib/availabilityAccess';
+import { loadSuggestions } from '@/lib/insights';
 
-type SP = { view?: string; host?: string; brand?: string; show?: string; pe?: string; pl?: string; rm?: string; st?: string; adm?: string; dv?: string; df?: string; dt?: string; ts?: string; te?: string; hr?: string; edit?: string; c?: string; sort?: string; dir?: string; ok?: string; bad?: string; t?: string };
+type SP = { view?: string; host?: string; brand?: string; show?: string; pe?: string; pl?: string; rm?: string; st?: string; adm?: string; dv?: string; ic?: string; ins?: string; df?: string; dt?: string; ts?: string; te?: string; hr?: string; edit?: string; c?: string; sort?: string; dir?: string; ok?: string; bad?: string; t?: string };
 const PLATFORMS = ['TikTok', 'Shopee', 'TikTok & Shopee'];
 const VIEWS = [['list', 'List'], ['calendar', 'Calendar'], ['grid', 'Room calendar'], ['summary', 'Summary & diagnostics']] as const;
 
@@ -146,6 +149,9 @@ export default async function RunPage({ params, searchParams }: { params: Promis
     }
   }
   const conflicts = issues;
+  const insights = await loadSuggestions(run.id);
+  const suggestionFor = new Map(insights.suggestions.map(x => [x.streamId, x]));
+  const minConf = sp.ic === 'high' || sp.ic === 'low' ? sp.ic : 'medium';
 
   // Hours (sessions are 2-hour slots; scheduled hours use each stream's real length).
   const hrs = (n: number) => (Math.round(n * 10) / 10).toLocaleString('en-SG');
@@ -308,6 +314,11 @@ export default async function RunPage({ params, searchParams }: { params: Promis
           <div className="s">click to list</div>
         </Link>
       </div>
+
+      <InsightsPanel runId={run.id} suggestions={insights.suggestions} applied={insights.applied} history={insights.history}
+        returnTo={qs({ ins: '1', ic: sp.ic })} minConf={minConf} open={sp.ins === '1'} pastCount={insights.pastCount}
+        pastFrom={insights.pastFrom} pastTo={insights.pastTo}
+        tentativeBau={streams.filter(x => x.status === 'tentative' && x.period === 'BAU' && !x.fixed && String(x.date).slice(0, 10) >= todaySG()).length} />
 
       <details className="brand-section" open data-tour="brand-tiles">
         <summary>
@@ -603,6 +614,12 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                       {s.fixed && !s.edited && <span className="badge tip" tabIndex={0} data-tip={'Pre-planned:\n' + FLAG_HELP['Pre-planned']}>Pre-planned</span>}
                       {s.auto_assigned_host && <span className="badge accent tip" tabIndex={0} data-tip={'Auto host:\n' + FLAG_HELP['Auto host']}>Auto host</span>}
                       {s.edited && <span className="badge tip" tabIndex={0} data-tip={'Edited:\n' + FLAG_HELP['Edited']}>Edited</span>}
+                      {suggestionFor.has(s.id) && ['high', 'medium', 'low'].indexOf(suggestionFor.get(s.id)!.confidence) <= ['high', 'medium', 'low'].indexOf(minConf) && (
+                        <Link href={qs({ ins: '1', ic: sp.ic }) + '#sugg-' + s.id} className="badge ins-tag tip"
+                          data-tip={'Better slot:\nPast sales suggest ' + fmtDate(suggestionFor.get(s.id)!.to.date) + ' ' + fmtRange(suggestionFor.get(s.id)!.to.start_min, suggestionFor.get(s.id)!.to.end_min) + ' could sell more. Click to review; nothing changes until you apply it.'}>
+                          &#9650; Better slot +${Math.round(suggestionFor.get(s.id)!.gain).toLocaleString('en-SG')}
+                        </Link>
+                      )}
                       {(deviceClash.get(s.id) || []).map(c => (
                         <span key={c.kind} className="badge bad tip" tabIndex={0} data-tip={`${c.kind === 'phone' ? 'Phone' : 'Computer'} clash:\n${c.name} is also used by ${c.others.join('; ')} at an overlapping time.`}>{c.kind === 'phone' ? 'Phone' : 'PC'} clash</span>
                       ))}
