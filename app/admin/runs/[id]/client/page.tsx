@@ -9,6 +9,7 @@ import { splitMulti } from '@/lib/multi';
 import FilterForm from '@/components/FilterForm';
 import MultiFilter from '@/components/MultiFilter';
 import ImageDownload from '@/components/ImageDownload';
+import { countedHours, platformCount } from '@/lib/brandStats';
 
 type SP = { brand?: string; df?: string; dt?: string; st?: string; lay?: string; nohost?: string; title?: string };
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -54,9 +55,9 @@ export default async function ClientView({ params, searchParams }: { params: Pro
   const edge = await loadBrandColors(brandNames);
   const colorOf = (b: string) => edge[b] || '#64748b';
 
-  const hours = streams.reduce((t, s) => t + (s.end_min - s.start_min) / 60, 0);
+  const hours = streams.reduce((t, s) => t + countedHours(s), 0);
   const r1 = (n: number) => Math.round(n * 10) / 10;
-  const megaHours = streams.filter(s => s.period === 'MEGA').reduce((t, s) => t + (s.end_min - s.start_min) / 60, 0);
+  const megaHours = streams.filter(s => s.period === 'MEGA').reduce((t, s) => t + countedHours(s), 0);
   const bauHours = hours - megaHours;
   const tt = streams.filter(s => /tiktok/i.test(s.platform)).length;
   const sh = streams.filter(s => /shopee/i.test(s.platform)).length;
@@ -67,7 +68,8 @@ export default async function ClientView({ params, searchParams }: { params: Pro
     saleOn.set(iso, saleOn.has(iso) ? saleOn.get(iso) + ', ' + d.name : String(d.name));
   });
   const time = (s: any) => `${formatTime(s.start_min % 1440)} – ${formatTime(s.end_min % 1440)}`;
-  const hrs = (s: any) => { const h = Math.round((s.end_min - s.start_min) / 6) / 10; return `${h}h`; };
+  const hrs = (s: any) => `${Math.round(countedHours(s) * 10) / 10}h`;
+  const anyDual = streams.some(s => platformCount(s.platform) > 1);
   const platformChips = (p: string) => {
     const out: string[] = [];
     if (/tiktok/i.test(p)) out.push('TikTok');
@@ -206,7 +208,7 @@ export default async function ClientView({ params, searchParams }: { params: Pro
             {multiBrand && layout === 'calendar' && (
               <span className="cv-legend">{brandNames.map(b => <span key={b}><span className="cv-dot" style={{ background: colorOf(b) }} />{b}</span>)}</span>
             )}
-            <span>Times in SGT{tentativeLeft > 0 ? ' · Subject to final confirmation' : ''} · Updated {today}</span>
+            <span>Times in SGT{anyDual ? ' · Hours count each platform (2 h on TikTok & Shopee = 4 h)' : ''}{tentativeLeft > 0 ? ' · Subject to final confirmation' : ''} · Updated {today}</span>
           </div>
         </div>
       </div>

@@ -13,7 +13,7 @@ import MonthCalendar, { type CalStream } from '@/components/MonthCalendar';
 import FlagLegend, { FLAG_HELP, SHORT_TAG } from '@/components/FlagLegend';
 import { findIssues } from '@/lib/issues';
 import { getRules } from '@/lib/settings';
-import { brandStats, brandHours, SESSION_HOURS } from '@/lib/brandStats';
+import { brandStats, brandHours, countedHours, platformCount } from '@/lib/brandStats';
 import { publishRun, unpublishMonth, deleteRun, renameRun, duplicateRun, updateStream, deleteStream, addStream, setStreamStatus, setManyStatus, addStreamComment, setStreamAdmins, setStreamRoom, setStreamField, bulkEditStreams } from '../../actions';
 import FilterForm from '@/components/FilterForm';
 import BulkStreamBar from '@/components/BulkStreamBar';
@@ -164,7 +164,8 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   // Start / end time ("20:00") and length in hours ("2", "1.5"), several picks each.
   const tsSel = splitMulti(sp.ts), teSel = splitMulti(sp.te), hrSel = splitMulti(sp.hr);
   const startOf = (s: any) => formatTime(s.start_min % 1440), endOf = (s: any) => formatTime(s.end_min % 1440);
-  const hoursOf = (s: any) => String(Math.round((s.end_min - s.start_min) / 6) / 10);
+  // Hours count each platform: a 2-hour stream on TikTok & Shopee is 4 hours toward commitments.
+  const hoursOf = (s: any) => String(Math.round(countedHours(s) * 10) / 10);
   const { sort, dir } = readSort(sp, ['date', 'start', 'end', 'hours', 'host', 'brand', 'platform', 'room', 'period', 'phone', 'computer', 'admin', 'status'], 'date');
 
   // Warnings with explanations (re-checked on every page load, so they reflect manual edits).
@@ -185,10 +186,10 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   const suggestionFor = new Map(insights.suggestions.map(x => [x.streamId, x]));
   const minConf = sp.ic === 'high' || sp.ic === 'low' ? sp.ic : 'medium';
 
-  // Hours (sessions are 2-hour slots; scheduled hours use each stream's real length).
+  // Hours (sessions are 2-hour slots; scheduled hours are each stream's length x its platforms).
   const hrs = (n: number) => (Math.round(n * 10) / 10).toLocaleString('en-SG');
-  const scheduledHours = streams.reduce((a, x) => a + (x.end_min - x.start_min) / 60, 0);
-  const shownHours = (list: any[]) => list.reduce((a, x) => a + (x.end_min - x.start_min) / 60, 0);
+  const scheduledHours = streams.reduce((a, x) => a + countedHours(x), 0);
+  const shownHours = (list: any[]) => list.reduce((a, x) => a + countedHours(x), 0);
 
   let shown = allStreams;
   if (hostFilter) shown = shown.filter(s => hostIds.includes(s.host_id));
@@ -251,8 +252,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   const saleOnDay = new Map(sales.map(x => [Number(x.day), String(x.name)]));
   const statStreams = streams.map(x => x.sale ? x : { ...x, sale: saleOnDay.get(Number(String(x.date).slice(8, 10))) || '' });
   const brands_ = brandStats(statSections, statStreams as any);
-  const H = (sessions: number) => sessions * SESSION_HOURS;
-  // Hours scheduled with a host (real lengths) against hours committed, per brand and period.
+  // Hours scheduled with a host (length x platforms) against hours committed, per brand and period.
   const bh = new Map(brands_.map(b => [b.brand, brandHours(b)]));
   const tot = [...bh.values()].reduce((a, h) => ({
     bauC: a.bauC + h.bau.committed, bauF: a.bauF + h.bau.counted, megaC: a.megaC + h.mega.committed, megaF: a.megaF + h.mega.counted,
@@ -316,12 +316,12 @@ export default async function RunPage({ params, searchParams }: { params: Promis
 
       {totSessions === 0 && <NoCommitments monthId={m.id} returnTo={qs({})} />}
       <div className="kpis" data-tour="run-stats">
-        <div className="kpi" data-tip={'Committed hours:\nAll sessions on the Commitments tab for this month, at 2 hours each.'}>
+        <div className="kpi" data-tip={'Committed hours:\nAll sessions on the Commitments tab for this month, at 2 hours per platform (a TikTok & Shopee session is 4 hours).'}>
           <div className="lab">Committed</div>
           <div className="v">{hrs(totC)} h</div>
           <div className="s">BAU {hrs(tot.bauC)} &middot; Mega {hrs(tot.megaC)} &middot; {totSessions} sessions</div>
         </div>
-        <div className="kpi" data-tip={'Fulfilled hours:\nHours scheduled with a host (actual stream lengths), up to each brand\u2019s committed BAU and Mega hours. Updates when you edit streams.'}>
+        <div className="kpi" data-tip={'Fulfilled hours:\nHours scheduled with a host (stream length \u00d7 platforms, so 2 h on TikTok & Shopee = 4 h), up to each brand\u2019s committed BAU and Mega hours. Updates when you edit streams.'}>
           <div className="lab">Fulfilled</div>
           <div className="v ok">{hrs(totF)} h {totC > 0 && <small>{pctOf(totF, totC)}%</small>}</div>
           <div className="s">BAU {hrs(tot.bauF)}/{hrs(tot.bauC)} &middot; Mega {hrs(tot.megaF)}/{hrs(tot.megaC)}</div>
@@ -366,7 +366,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
             const short = h.short;
             // Brands with no commitment: break their streams down by period and platform instead.
             const own = b.committed ? [] : statStreams.filter((x: any) => String(x.brand).toLowerCase() === b.brand.toLowerCase());
-            const lenH = (x: any) => (x.end_min - x.start_min) / 60;
+            const lenH = (x: any) => countedHours(x);
             const extraBy = new Map<string, { n: number; h: number }>();
             for (const x of own as any[]) {
               const k = (x.period === 'MEGA' ? 'Mega' : 'BAU') + ' ' + x.platform + (x.period === 'MEGA' && x.sale ? ' (' + x.sale + ')' : '');
@@ -376,8 +376,8 @@ export default async function RunPage({ params, searchParams }: { params: Promis
               (['bau', 'mega'] as const).filter(k => h[k].committed || h[k].scheduled).map(k =>
                 b.committed ? `${k === 'mega' ? 'Mega' : 'BAU'}: ${hrs(h[k].scheduled)} h scheduled of ${hrs(h[k].committed)} h committed` : `${k === 'mega' ? 'Mega' : 'BAU'}: ${hrs(h[k].scheduled)} h scheduled`).join('\n') +
               (extraBy.size ? '\n\nBy period and platform:\n' + [...extraBy.entries()].sort().map(([k, e]) => `${k}: ${e.n} stream${e.n === 1 ? '' : 's'}, ${hrs(e.h)} h`).join('\n') : '') +
-              (b.lines.length ? '\n\nBy sale and platform (2 h per stream):\n' + b.lines.map(l =>
-                `${l.period === 'mega' ? 'Mega' : 'BAU'} ${l.platform}${l.period === 'mega' ? ' (' + l.sale.split(',').map(x => saleName.get(x.trim()) || x.trim()).join(', ') + ')' : ''}: ${H(l.fulfilled)}/${H(l.committed)} h`).join('\n') : '') +
+              (b.lines.length ? '\n\nBy sale and platform (2 h per platform per stream):\n' + b.lines.map(l =>
+                `${l.period === 'mega' ? 'Mega' : 'BAU'} ${l.platform}${l.period === 'mega' ? ' (' + l.sale.split(',').map(x => saleName.get(x.trim()) || x.trim()).join(', ') + ')' : ''}: ${l.fulfilled * l.hoursEach}/${l.committed * l.hoursEach} h`).join('\n') : '') +
               (b.extraStreams && b.committed ? `\n${b.extraStreams} stream${b.extraStreams === 1 ? '' : 's'} (${hrs(b.extraHours)} h) don\u2019t match a line above (other platform, or Mega on a day that isn\u2019t a sale day).` : '');
             const active = brandSel.length === 1 && brandSel[0] === b.brand.toLowerCase();
             const part = (k: 'bau' | 'mega') => (h[k].committed > 0 || h[k].scheduled > 0) && (
@@ -558,7 +558,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                     <td className="nw"><input key={'cb' + s.id + (sp.t || '')} type="checkbox" name="ids" value={s.id} form="bulk-streams" className="row-cb" aria-label={`Tick ${s.brand} ${fmtDate(s.date)}`} />{fmtDate(s.date)}</td>
                     <td className="nw">{startOf(s)}</td>
                     <td className="nw">{endOf(s)}</td>
-                    <td className="nw num" data-tip={'Hours:\nWorked out from the start and end time. Hours everywhere (KPIs, brand tiles, earnings) use this.'}>{hoursOf(s)}</td>
+                    <td className="nw num" data-tip={'Hours:\nStream length \u00d7 platforms, as counted toward commitments' + (platformCount(s.platform) > 1 ? ` (${Math.round((s.end_min - s.start_min) / 6) / 10} h on ${platformCount(s.platform)} platforms)` : '') + '. KPIs and brand tiles use this; host earnings use the stream length.'}>{hoursOf(s)}</td>
                     <td className="nw" data-tip={s.host_name ? undefined : 'No host:\n' + (issues.get(s.id)?.find(i => i.tag === 'No host')?.detail || FLAG_HELP['No host'])}>
                       <PickCell runId={run.id} id={s.id} field="host" kind="text" value={s.host_id ? String(s.host_id) : ''} emptyLabel="No host"
                         options={hostOptions(s)} save={setStreamField} label={`Host for ${s.brand} ${fmtDate(s.date)}`} />

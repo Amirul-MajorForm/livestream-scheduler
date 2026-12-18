@@ -1,3 +1,4 @@
+import { SESSION_HOURS, platformCount } from '@/lib/brandStats';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { query, one } from '@/lib/db';
@@ -146,10 +147,14 @@ async function CommitmentsTab({ m }: { m: MonthRow }) {
     query('SELECT * FROM sale_days WHERE month_id = $1 ORDER BY day', [m.id]),
   ]);
   const total = (p: string) => rows.filter(r => r.period === p).reduce((a, r) => a + r.qty, 0);
-  const brandMap = new Map<string, { brand: string; bau: number; mega: number; platforms: string[] }>();
+  // Hours count each platform: a TikTok & Shopee session is 2 h on 2 platforms = 4 h.
+  const hoursOfRow = (r: any) => r.qty * SESSION_HOURS * platformCount(r.platform);
+  const totalH = (p: string) => rows.filter(r => r.period === p).reduce((a, r) => a + hoursOfRow(r), 0);
+  const brandMap = new Map<string, { brand: string; bau: number; mega: number; hours: number; platforms: string[] }>();
   for (const r of rows) {
-    const b = brandMap.get(r.brand) ?? { brand: r.brand as string, bau: 0, mega: 0, platforms: [] as string[] };
+    const b = brandMap.get(r.brand) ?? { brand: r.brand as string, bau: 0, mega: 0, hours: 0, platforms: [] as string[] };
     if (r.period === 'mega') b.mega += r.qty; else b.bau += r.qty;
+    b.hours += hoursOfRow(r);
     if (r.qty > 0 && !b.platforms.includes(r.platform)) b.platforms.push(r.platform);
     brandMap.set(r.brand, b);
   }
@@ -158,9 +163,9 @@ async function CommitmentsTab({ m }: { m: MonthRow }) {
     <>
       {rows.length === 0 && <NoCommitments monthId={m.id} returnTo={`/admin/months/${m.id}?tab=commitments`} onCommitmentsTab />}
       <div className="stats">
-        <div className="stat"><div className="n">{total('bau')}</div><div className="l">BAU sessions &middot; <strong>{total('bau') * 2} h</strong></div></div>
-        <div className="stat"><div className="n">{total('mega')}</div><div className="l">Mega sessions &middot; <strong>{total('mega') * 2} h</strong></div></div>
-        <div className="stat"><div className="n">{total('bau') + total('mega')}</div><div className="l">Total sessions &middot; <strong>{(total('bau') + total('mega')) * 2} h</strong> (2 h each)</div></div>
+        <div className="stat"><div className="n">{total('bau')}</div><div className="l">BAU sessions &middot; <strong>{totalH('bau')} h</strong></div></div>
+        <div className="stat"><div className="n">{total('mega')}</div><div className="l">Mega sessions &middot; <strong>{totalH('mega')} h</strong></div></div>
+        <div className="stat"><div className="n">{total('bau') + total('mega')}</div><div className="l">Total sessions &middot; <strong>{totalH('bau') + totalH('mega')} h</strong> (2 h per platform)</div></div>
         <div className="stat"><div className="n">{rows.filter(r => r.qty > 0).length}</div><div className="l">Active commitments</div></div>
       </div>
       {byBrand.length > 0 && (
@@ -168,7 +173,7 @@ async function CommitmentsTab({ m }: { m: MonthRow }) {
           {byBrand.map(b => (
             <div key={b.brand} className="brand-tile">
               <div className="bt-name">{b.brand}</div>
-              <div className="bt-n">{b.bau + b.mega}<span> sessions &middot; {(b.bau + b.mega) * 2} h</span></div>
+              <div className="bt-n">{b.bau + b.mega}<span> sessions &middot; {b.hours} h</span></div>
               <div className="bt-split small muted">BAU {b.bau} &middot; Mega {b.mega}{b.platforms.length ? <> &middot; {b.platforms.join(', ')}</> : null}</div>
             </div>
           ))}
