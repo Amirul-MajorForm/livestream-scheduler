@@ -78,7 +78,7 @@ export default function MonthCalendar({ year, month, streams, saleDays, showHost
                       <PlatformTag platform={s.platform} short />
                       {showHost && <div className={s.host_name ? 'h' : 'h nohost'}>{s.host_name || 'No host'}</div>}
                       {!showHost && s.room && <div className="h">{s.room}</div>}
-                      {list.length > 0 && <div className="warns">{list.map(x => x.tag).join(' · ')}</div>}
+                      {list.length > 0 && <div className="warns">{list.map(x => x.tag === 'Room clash' && s.room ? `Room clash (${s.room})` : x.tag).join(' · ')}</div>}
                     </>
                   );
                   const c = colors?.[s.brand];
