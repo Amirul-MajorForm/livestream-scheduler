@@ -1155,8 +1155,9 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .cv-chip.tt { background: #0f172a; color: #ffffff; }
 .cv-chip.sp { background: #ffe4d6; color: #c2410c; }
 .cv-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-.cv-table th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: #64748b; padding: 6px 8px; border-bottom: 1px solid #cbd5e1; background: transparent; }
-.cv-table td { padding: 7px 8px; border-bottom: 1px solid #f1f5f9; color: #0f172a; background: transparent; }
+.cv-table th { height: auto; line-height: 1.3; text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: #64748b; padding: 6px 8px; border-bottom: 1px solid #cbd5e1; background: transparent; }
+.cv-table td { padding: 3px 8px; height: auto; line-height: 1.35; border-bottom: 1px solid #f1f5f9; color: #0f172a; background: transparent; vertical-align: middle; }
+.cv-table .cv-chip { line-height: 1.5; }
 .cv-table tr.first td { border-top: 1px solid #e2e8f0; }
 .cv-table .cv-date { font-weight: 700; white-space: nowrap; }
 .cv-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }

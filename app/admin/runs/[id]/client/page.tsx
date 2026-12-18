@@ -37,7 +37,7 @@ export default async function ClientView({ params, searchParams }: { params: Pro
   const from = df || start, to = dt && dt >= from ? dt : end;
   const brandSel = splitMulti(sp.brand).map(b => b.toLowerCase());
   const confirmedOnly = sp.st === 'confirmed';
-  const layout = sp.lay === 'list' ? 'list' : 'calendar';
+  const layout = sp.lay === 'cal' ? 'calendar' : 'list';
   const showHost = sp.nohost !== '1';
 
   const streams = rows.filter(s =>
@@ -120,9 +120,9 @@ export default async function ClientView({ params, searchParams }: { params: Pro
             </select>
           </label>
           <label>Layout
-            <select name="lay" defaultValue={layout === 'list' ? 'list' : ''}>
-              <option value="">Calendar</option>
-              <option value="list">List</option>
+            <select name="lay" defaultValue={layout === 'calendar' ? 'cal' : ''}>
+              <option value="">List</option>
+              <option value="cal">Calendar</option>
             </select>
           </label>
           <label>Host
