@@ -3,6 +3,7 @@ import { formatTime, fmtRange } from '@/lib/format';
 import type { Issue } from '@/lib/issues';
 import type { BrandColor } from '@/lib/colors';
 import PlatformTag from './PlatformTag';
+import CommentLink from './CommentLink';
 
 export interface CalStream {
   id: number;
@@ -24,7 +25,10 @@ const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
  * Month view (Monday first). Each stream shows time, brand, platform and host.
  * Hovering a stream shows its full details and any warnings (via the global TooltipLayer).
  */
-export default function MonthCalendar({ year, month, streams, saleDays, showHost = true, issues, hrefFor, colors, extraTip }: {
+export default function MonthCalendar({ year, month, streams, saleDays, showHost = true, issues, hrefFor, colors, extraTip, commentHref, commentCount }: {
+  /** Adds a comment button to each stream (opens its comments). */
+  commentHref?: (id: number) => string;
+  commentCount?: Record<number, number>;
   year: number;
   month: number; // 0-based
   streams: CalStream[];
@@ -84,9 +88,16 @@ export default function MonthCalendar({ year, month, streams, saleDays, showHost
                   const c = colors?.[s.brand];
                   // The brand's colour always shows; warnings add an amber/red outline instead of replacing it.
                   const style = c ? { background: c.bg, borderLeftColor: c.edge } : undefined;
-                  return hrefFor
+                  const item = hrefFor
                     ? <Link key={s.id} href={hrefFor(s.id)} className={cls + (c ? ' branded' : '')} data-tip={tip} style={style}>{body}</Link>
                     : <div key={s.id} className={cls + (c ? ' branded' : '')} data-tip={tip} tabIndex={0} style={style}>{body}</div>;
+                  if (!commentHref) return item;
+                  return (
+                    <div key={s.id} id={'s' + s.id} className="cal-wrap">
+                      {item}
+                      <CommentLink href={commentHref(s.id)} count={commentCount?.[s.id] || 0} className="cal-cmt" />
+                    </div>
+                  );
                 })}
               </>
             )}

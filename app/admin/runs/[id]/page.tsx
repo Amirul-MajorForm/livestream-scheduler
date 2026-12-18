@@ -37,6 +37,7 @@ import BrandPill from '@/components/BrandPill';
 import { requireAdmin } from '@/lib/auth';
 import { streamKey, canSetStatus } from '@/lib/streamLog';
 import InsightsPanel from '@/components/InsightsPanel';
+import CommentLink from '@/components/CommentLink';
 import { todaySG } from '@/lib/availabilityAccess';
 import { loadSuggestions } from '@/lib/insights';
 
@@ -115,6 +116,26 @@ export default async function RunPage({ params, searchParams }: { params: Promis
     return ['Change history', ...(lines.length ? lines : ['No changes recorded yet.']), (h.length > 12 ? `\u2026 and ${h.length - 12} earlier` : ''),
       `Origin: ${origin(s)} (${fmtDateTime(run.created_at)})`].filter(Boolean).join('\n');
   };
+  // The comment thread for one stream: under its row in the list, or as a pop-up in the calendar views.
+  const commentCount = (x: any) => (commentsBy.get(streamKey(x)) || []).length;
+  const commentPanel = (s: any, closeHref: string) => (
+    <div className="comment-panel">
+      <strong>Comments on {s.brand}, {fmtDate(s.date)} {fmtRange(s.start_min, s.end_min)}</strong>
+      <ul>
+        {(commentsBy.get(streamKey(s)) || []).map((c, i) => (
+          <li key={i}><span className="small muted">{who(c.author)} &middot; {fmtDateTime(c.created_at)}</span><div>{c.body}</div></li>
+        ))}
+        {!(commentsBy.get(streamKey(s)) || []).length && <li className="muted small">No comments yet.</li>}
+      </ul>
+      <form action={addStreamComment} className="comment-form" key={sp.t || ''}>
+        <input type="hidden" name="id" value={s.id} /><input type="hidden" name="runId" value={run.id} />
+        <input type="hidden" name="returnTo" value={qs({ c: String(s.id) })} />
+        <textarea name="body" rows={2} placeholder="Write a comment (e.g. brand asked to move this to 8PM)" required maxLength={2000} />
+        <div className="row-actions"><button type="submit" className="primary">Add comment</button><Link href={closeHref} scroll={false}>Close</Link></div>
+      </form>
+      <p className="small muted" style={{ margin: 0 }}>Comments stay with this stream across versions of the schedule.</p>
+    </div>
+  );
   const view = VIEWS.some(v => v[0] === sp.view) ? sp.view! : 'list';
   // Host and brand filters can hold several picks ("3|7", "Dettol|MOOM").
   const hostIds = splitMulti(sp.host).map(Number).filter(Boolean);
@@ -687,22 +708,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                   {sp.c === String(s.id) && (
                     <tr className="comment-row">
                       <td colSpan={17}>
-                        <div className="comment-panel">
-                          <strong>Comments on {s.brand}, {fmtDate(s.date)} {fmtRange(s.start_min, s.end_min)}</strong>
-                          <ul>
-                            {(commentsBy.get(streamKey(s)) || []).map((c, i) => (
-                              <li key={i}><span className="small muted">{who(c.author)} &middot; {fmtDateTime(c.created_at)}</span><div>{c.body}</div></li>
-                            ))}
-                            {!(commentsBy.get(streamKey(s)) || []).length && <li className="muted small">No comments yet.</li>}
-                          </ul>
-                          <form action={addStreamComment} className="comment-form" key={sp.t || ''}>
-                            <input type="hidden" name="id" value={s.id} /><input type="hidden" name="runId" value={run.id} />
-                            <input type="hidden" name="returnTo" value={qs({ c: String(s.id) })} />
-                            <textarea name="body" rows={2} placeholder="Write a comment (e.g. brand asked to move this to 8PM)" required maxLength={2000} />
-                            <div className="row-actions"><button type="submit" className="primary">Add comment</button><Link href={qs({}) + `#s${s.id}`}>Close</Link></div>
-                          </form>
-                          <p className="small muted" style={{ margin: 0 }}>Comments stay with this stream across versions of the schedule.</p>
-                        </div>
+                        {commentPanel(s, qs({}) + `#s${s.id}`)}
                       </td>
                     </tr>
                   )}
@@ -746,18 +752,34 @@ export default async function RunPage({ params, searchParams }: { params: Promis
       {view === 'calendar' && (
         <>
           <p className="small muted">
-            Hover a stream for details and warnings; click it to edit. Each brand has its own colour (the same as its pill in the list). <span className="badge mega">MEGA</span> = Mega stream,{' '}
+            Hover a stream for details and warnings; click it to edit, or click the speech bubble for its comments (the number is how many). Each brand has its own colour (the same as its pill in the list). <span className="badge mega">MEGA</span> = Mega stream,{' '}
             <span className="badge warn">amber</span> outline = has a warning, <span className="badge bad">red</span> outline = no host. TT = TikTok, SP = Shopee, TT+SP = both at once.
           </p>
           <MonthCalendar year={m.year} month={m.month} streams={shown.filter(x => x.status !== 'cancelled') as CalStream[]}
             saleDays={Object.fromEntries(sales.map(s => [s.day, s.name]))}
             issues={issues} colors={calColors}
-            hrefFor={sid => qs({ view: 'list', show: undefined, host: undefined, sort: undefined, dir: undefined, edit: String(sid) }) + '#s' + sid} />
+            hrefFor={sid => qs({ view: 'list', show: undefined, host: undefined, sort: undefined, dir: undefined, edit: String(sid) }) + '#s' + sid}
+            commentHref={sid => qs({ c: String(sid) })} commentCount={Object.fromEntries(streams.map(x => [x.id, commentCount(x)]))} />
           <FlagLegend />
         </>
       )}
 
-      {view === 'grid' && <RoomGrid streams={streams} rooms={rooms.map(r => r.name)} start={start} days={days} colors={brandEdge} />}
+      {view === 'grid' && <RoomGrid streams={streams} rooms={rooms.map(r => r.name)} start={start} days={days} colors={brandEdge}
+        commentHref={sid => qs({ c: String(sid) })} commentCount={Object.fromEntries(streams.map(x => [x.id, commentCount(x)]))} />}
+
+      {(view === 'calendar' || view === 'grid') && (() => {
+        const cs = sp.c ? allStreams.find(x => String(x.id) === sp.c) : undefined;
+        if (!cs) return null;
+        return (
+          <div className="comment-modal" role="dialog" aria-modal="true">
+            <Link href={qs({})} scroll={false} className="comment-modal-bg" aria-label="Close comments" />
+            <div className="comment-modal-box">
+              <p className="small muted" style={{ margin: '0 0 6px' }}>{cs.host_name || 'No host'} · {cs.platform}{cs.room ? ' · ' + cs.room : ''}</p>
+              {commentPanel(cs, qs({}))}
+            </div>
+          </div>
+        );
+      })()}
 
       {view === 'summary' && (
         <>
@@ -790,7 +812,8 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   );
 }
 
-function RoomGrid({ streams, rooms, start, days, colors }: { streams: any[]; rooms: string[]; start: string; days: number; colors: Record<string, string> }) {
+function RoomGrid({ streams, rooms, start, days, colors, commentHref, commentCount }: { streams: any[]; rooms: string[]; start: string; days: number; colors: Record<string, string>;
+  commentHref: (id: number) => string; commentCount: Record<number, number> }) {
   const prefix = start.slice(0, 8);
   const inCell = (date: string, slot: number, room: string) => streams
     .filter(s => s.date === date && s.room === room && s.start_min < START_MINS[slot] + 120 && START_MINS[slot] < s.end_min);
@@ -806,9 +829,10 @@ function RoomGrid({ streams, rooms, start, days, colors }: { streams: any[]; roo
               {rooms.map(r => (
                 <td key={r} className="small">
                   {inCell(date, si, r).map(s => (
-                    <div key={s.id}>
+                    <div key={s.id} id={s.start_min >= START_MINS[si] && s.start_min < START_MINS[si] + 120 ? 's' + s.id : undefined}>
                       <BrandPill brand={s.brand} color={colors[s.brand]} /> {s.platform}{' '}
-                      <span className="muted">{s.host_name || 'No host'}{s.start_min !== START_MINS[si] ? ' (' + fmtRange(s.start_min, s.end_min) + ')' : ''}</span>
+                      <span className="muted">{s.host_name || 'No host'}{s.start_min !== START_MINS[si] ? ' (' + fmtRange(s.start_min, s.end_min) + ')' : ''}</span>{' '}
+                      <CommentLink href={commentHref(s.id)} count={commentCount[s.id] || 0} />
                     </div>
                   ))}
                 </td>
