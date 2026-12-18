@@ -38,6 +38,7 @@ import { requireAdmin } from '@/lib/auth';
 import { streamKey, canSetStatus } from '@/lib/streamLog';
 import InsightsPanel from '@/components/InsightsPanel';
 import CommentLink from '@/components/CommentLink';
+import RoomDrag from '@/components/RoomDrag';
 import { todaySG } from '@/lib/availabilityAccess';
 import { loadSuggestions } from '@/lib/insights';
 
@@ -775,7 +776,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
         </>
       )}
 
-      {view === 'grid' && <RoomGrid streams={streams} rooms={rooms.map(r => r.name)} start={start} days={days} colors={brandEdge}
+      {view === 'grid' && <RoomGrid runId={run.id} streams={streams} rooms={rooms.map(r => r.name)} start={start} days={days} colors={brandEdge}
         commentHref={sid => qs({ c: String(sid) })} commentCount={Object.fromEntries(streams.map(x => [x.id, commentCount(x)]))} />}
 
       {(view === 'calendar' || view === 'grid') && (() => {
@@ -823,14 +824,17 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   );
 }
 
-function RoomGrid({ streams, rooms, start, days, colors, commentHref, commentCount }: { streams: any[]; rooms: string[]; start: string; days: number; colors: Record<string, string>;
+function RoomGrid({ runId, streams, rooms, start, days, colors, commentHref, commentCount }: { runId: number; streams: any[]; rooms: string[]; start: string; days: number; colors: Record<string, string>;
   commentHref: (id: number) => string; commentCount: Record<number, number> }) {
   const prefix = start.slice(0, 8);
   const inCell = (date: string, slot: number, room: string) => streams
     .filter(s => s.date === date && s.room === room && s.start_min < START_MINS[slot] + 120 && START_MINS[slot] < s.end_min);
+  const movable = (date: string) => date >= ROOM_EDIT_FROM;
   return (
+    <RoomDrag runId={runId}>
+    <p className="small muted">Drag a stream to another slot, room or day to move it (it keeps its length, host and platform). Warnings are re-checked straight away.</p>
     <div className="table-wrap">
-      <table className="compact">
+      <table className="compact room-grid">
         <thead><tr><th>Date</th><th>Time</th>{rooms.map(r => <th key={r}>{r}</th>)}</tr></thead>
         <tbody>
           {Array.from({ length: days }, (_, i) => prefix + String(i + 1).padStart(2, '0')).map(date => SLOTS.map((slot, si) => (
@@ -838,9 +842,11 @@ function RoomGrid({ streams, rooms, start, days, colors, commentHref, commentCou
               {si === 0 && <td rowSpan={SLOTS.length} className="nw" style={{ fontWeight: 600 }}>{fmtDate(date)}</td>}
               <td className="small muted nw">{slot}</td>
               {rooms.map(r => (
-                <td key={r} className="small">
+                <td key={r} className="small" {...(movable(date) ? { 'data-date': date, 'data-start': String(START_MINS[si]), 'data-room': r } : {})}>
                   {inCell(date, si, r).map(s => (
-                    <div key={s.id} id={s.start_min >= START_MINS[si] && s.start_min < START_MINS[si] + 120 ? 's' + s.id : undefined}>
+                    <div key={s.id} id={s.start_min >= START_MINS[si] && s.start_min < START_MINS[si] + 120 ? 's' + s.id : undefined}
+                      {...(movable(date) ? { draggable: true, 'data-sid': String(s.id), 'data-confirmed': s.status === 'confirmed' ? '1' : '0',
+                        'data-label': `${s.brand} ${fmtDate(s.date)} ${fmtRange(s.start_min, s.end_min)}`, className: 'drag-item' } : {})}>
                       <BrandPill brand={s.brand} color={colors[s.brand]} /> {s.platform}{' '}
                       <span className="muted">{s.host_name || 'No host'}{s.start_min !== START_MINS[si] ? ' (' + fmtRange(s.start_min, s.end_min) + ')' : ''}</span>{' '}
                       <CommentLink href={commentHref(s.id)} count={commentCount[s.id] || 0} />
@@ -853,5 +859,6 @@ function RoomGrid({ streams, rooms, start, days, colors, commentHref, commentCou
         </tbody>
       </table>
     </div>
+    </RoomDrag>
   );
 }

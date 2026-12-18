@@ -1184,3 +1184,13 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 /* Comments: each person's comments share a colour (set per comment as --who). */
 .comment-panel li.cmt-by { border-left: 4px solid var(--who); background: color-mix(in srgb, var(--who) 9%, var(--surface)); }
 .comment-panel .cmt-who { color: var(--who); font-weight: 700; }
+
+/* ---------- Room calendar drag and drop ---------- */
+.room-grid .drag-item { cursor: grab; border-radius: 6px; padding: 1px 3px; margin: -1px -3px; }
+.room-grid .drag-item:hover { background: var(--surface-hover); }
+.room-grid .drag-item.dragging { opacity: .45; }
+.room-grid td.drop-on { background: var(--accent-light) !important; box-shadow: inset 0 0 0 2px var(--accent); }
+.room-drag.busy { cursor: progress; }
+.room-drag.busy .room-grid { opacity: .7; }
+.drag-msg { font-size: 13px; padding: 6px 10px; border-radius: 8px; background: var(--good-bg); color: var(--text-primary); display: inline-block; margin: 0 0 8px; }
+.drag-msg.bad { background: var(--bad-bg); color: var(--bad); }

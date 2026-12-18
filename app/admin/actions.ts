@@ -1274,3 +1274,41 @@ export async function sendCalendarInvitesFor(f: FormData) {
   if (r!.errors.length) back(to, `${msg}. ${r!.errors.length} failed (try again): ${r!.errors[0]}`, 'bad');
   back(to, `Calendar invites: ${msg}.${note}`);
 }
+
+/**
+ * Drag and drop on the room calendar: moves a stream to another day, 2-hour slot and/or room, keeping
+ * its length, host, brand and platform. Returns a result instead of reloading (the page refreshes).
+ */
+export async function moveStream(runId: number, id: number, date: string, startMin: number, room: string): Promise<{ ok: boolean; error?: string; message?: string }> {
+  const user = await requireAdmin();
+  const { START_MINS } = await import('@/lib/scheduler');
+  const { ROOM_EDIT_FROM } = await import('@/lib/rooms');
+  const { fmtDate, fmtRange } = await import('@/lib/format');
+  const before = await streamRow(Number(id), Number(runId));
+  if (!before) return { ok: false, error: 'That stream is no longer in this version. Reload the page.' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date)) || String(date).slice(0, 7) !== String(before.date).slice(0, 7))
+    return { ok: false, error: 'Streams can only be moved within the same month.' };
+  if (!START_MINS.includes(Number(startMin))) return { ok: false, error: 'That isn\u2019t a stream slot.' };
+  const roomOk = await one('SELECT 1 FROM rooms WHERE name = $1', [String(room)]);
+  if (!roomOk) return { ok: false, error: 'That room doesn\u2019t exist any more. Reload the page.' };
+  if (String(date) < ROOM_EDIT_FROM) return { ok: false, error: 'Older months keep their recorded rooms.' };
+  const start = Number(startMin), end = start + (before.end_min - before.start_min);
+  if (before.date === date && before.start_min === start && before.room === room) return { ok: true };
+  // A Mega stream moved onto a sale day takes that day's sale name.
+  let sale = before.sale as string, note = '';
+  if (before.period === 'MEGA') {
+    const m = await one('SELECT id, year, month FROM months WHERE id = $1', [before.month_id]);
+    const sd = m ? await one('SELECT name FROM sale_days WHERE month_id = $1 AND day = $2', [m.id, Number(String(date).slice(8, 10))]) : null;
+    if (sd) sale = sd.name;
+    else if (date !== before.date) note = ` Note: ${fmtDate(date)} isn\u2019t a sale day, but this is a Mega stream.`;
+  }
+  await query('UPDATE scheduled_streams SET date=$3, start_min=$4, end_min=$5, room=$6, sale=$7, edited=TRUE WHERE id=$1 AND run_id=$2',
+    [id, runId, date, start, end, room, sale]);
+  const after = await streamRow(Number(id), Number(runId));
+  if (after) {
+    await rekey(before.month_id, streamKey(before), streamKey(after));
+    await logStream(after.month_id, streamKey(after), runId, 'Moved', describeChange(before, after) + ' (dragged on the room calendar)', user.email);
+  }
+  revalidatePath(`/admin/runs/${runId}`);
+  return { ok: true, message: `Moved ${before.brand} to ${fmtDate(date)} ${fmtRange(start, end)}, ${room}.${note}` };
+}
