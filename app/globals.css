@@ -1180,3 +1180,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .comment-modal-bg { position: absolute; inset: 0; background: rgba(15, 23, 42, .45); }
 .comment-modal-box { position: relative; width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: var(--surface); border-radius: 14px; padding: 16px 18px; box-shadow: 0 20px 50px rgba(15, 23, 42, .3); box-sizing: border-box; }
 .comment-modal-box .comment-panel { position: static; max-width: none; }
+
+/* Comments: each person's comments share a colour (set per comment as --who). */
+.comment-panel li.cmt-by { border-left: 4px solid var(--who); background: color-mix(in srgb, var(--who) 9%, var(--surface)); }
+.comment-panel .cmt-who { color: var(--who); font-weight: 700; }

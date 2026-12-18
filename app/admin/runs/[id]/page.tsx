@@ -118,12 +118,23 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   };
   // The comment thread for one stream: under its row in the list, or as a pop-up in the calendar views.
   const commentCount = (x: any) => (commentsBy.get(streamKey(x)) || []).length;
+  // Each person keeps the same colour on every comment.
+  // Logins in a fixed order get the palette in turn, so different people get different colours.
+  const authorOrder = new Map([...people.map(p => String(p.email))].sort().map((e, i) => [e, i]));
+  const authorColor = (email: string) => {
+    const e = (email || '').toLowerCase();
+    let i = authorOrder.get(e);
+    if (i === undefined) { i = 0; for (const ch of e) i = (i * 31 + ch.charCodeAt(0)) >>> 0; }
+    return BRAND_PALETTE[i % BRAND_PALETTE.length].edge;
+  };
   const commentPanel = (s: any, closeHref: string) => (
     <div className="comment-panel">
       <strong>Comments on {s.brand}, {fmtDate(s.date)} {fmtRange(s.start_min, s.end_min)}</strong>
       <ul>
         {(commentsBy.get(streamKey(s)) || []).map((c, i) => (
-          <li key={i}><span className="small muted">{who(c.author)} &middot; {fmtDateTime(c.created_at)}</span><div>{c.body}</div></li>
+          <li key={i} className="cmt-by" style={{ '--who': authorColor(c.author) } as React.CSSProperties}>
+            <span className="small"><b className="cmt-who">{who(c.author)}</b> <span className="muted">&middot; {fmtDateTime(c.created_at)}</span></span><div>{c.body}</div>
+          </li>
         ))}
         {!(commentsBy.get(streamKey(s)) || []).length && <li className="muted small">No comments yet.</li>}
       </ul>
