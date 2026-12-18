@@ -55,6 +55,9 @@ export default async function ClientView({ params, searchParams }: { params: Pro
   const colorOf = (b: string) => edge[b] || '#64748b';
 
   const hours = streams.reduce((t, s) => t + (s.end_min - s.start_min) / 60, 0);
+  const r1 = (n: number) => Math.round(n * 10) / 10;
+  const megaHours = streams.filter(s => s.period === 'MEGA').reduce((t, s) => t + (s.end_min - s.start_min) / 60, 0);
+  const bauHours = hours - megaHours;
   const tt = streams.filter(s => /tiktok/i.test(s.platform)).length;
   const sh = streams.filter(s => /shopee/i.test(s.platform)).length;
   const days = new Set(streams.map(s => s.date)).size;
@@ -144,11 +147,14 @@ export default async function ClientView({ params, searchParams }: { params: Pro
               <div className="cv-title">{pickedNames.length ? pickedNames.join(' · ') : 'All brands'}</div>
               <div className="cv-sub">{rangeLabel}</div>
             </div>
-            <div className="cv-stats">
-              <div><b>{streams.length}</b><span>streams</span></div>
-              <div><b>{Math.round(hours * 10) / 10}</b><span>hours</span></div>
-              <div><b>{days}</b><span>days</span></div>
-              {tt > 0 && sh > 0 && <div><b>{tt} / {sh}</b><span>TikTok / Shopee</span></div>}
+            <div className="cv-stats-wrap">
+              <div className="cv-stats">
+                <div><b>{streams.length}</b><span>streams</span></div>
+                <div><b>{r1(hours)}</b><span>hours</span></div>
+                <div><b>{days}</b><span>days</span></div>
+                {tt > 0 && sh > 0 && <div><b>{tt} / {sh}</b><span>TikTok / Shopee</span></div>}
+              </div>
+              <div className="cv-split"><span>BAU <b>{r1(bauHours)}h</b></span><span>Mega <b>{r1(megaHours)}h</b></span></div>
             </div>
           </div>
 
