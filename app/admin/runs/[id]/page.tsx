@@ -526,7 +526,10 @@ export default async function RunPage({ params, searchParams }: { params: Promis
         for (const a of avail as any[]) { const h = Number(a.host_id), d = day(a.date); (av[h] ??= {})[d] = (av[h][d] || 0) | (1 << Number(a.hour)); }
         const busyHosts = new Set(streams.map(x => x.host_id).filter(Boolean));
         const panelHosts = hosts.filter(h => h.active || busyHosts.has(h.id))
-          .map(h => ({ id: Number(h.id), name: String(h.name), max: h.max_streams_month == null ? null : Number(h.max_streams_month), submitted: subs.has(Number(h.id)) }))
+          .map(h => ({ id: Number(h.id), name: String(h.name), max: h.max_streams_month == null ? null : Number(h.max_streams_month), submitted: subs.has(Number(h.id)),
+            brands: brands.map(b => String(b.name)).filter(b => ['preferred', 'regular'].includes(prefsByHost.get(h.id)?.[b.toLowerCase()] || ''))
+              .map(b => ({ name: b, preferred: prefsByHost.get(h.id)?.[b.toLowerCase()] === 'preferred' }))
+              .sort((x, y) => Number(y.preferred) - Number(x.preferred)) }))
           .sort((a, b) => a.name.localeCompare(b.name));
         const today = todaySG();
         const first = df ? day(df) : today.slice(0, 7) === start.slice(0, 7) ? day(today) : 1;

@@ -1231,3 +1231,9 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 @media (min-width: 1280px) { body.host-panel-open .main-col { padding-right: min(440px, 100vw); box-sizing: border-box; } }
 .hp-stream.ok::before { content: '\2713 '; }
 @media (max-width: 700px) { .hp-tab.on { display: none; } .hp-axis { margin-left: 112px; } .hp-row { grid-template-columns: 108px 1fr; } }
+.hp-row .hp-brands { grid-column: 1 / -1; }
+.hp-brands { display: flex; flex-wrap: wrap; gap: 3px; padding: 0 4px 4px; }
+.hp-brand { font-size: 10px; font-weight: 600; line-height: 1.5; padding: 0 6px; border-radius: 999px; color: var(--text-primary); background: color-mix(in srgb, var(--bc) 14%, var(--surface)); border: 1px solid color-mix(in srgb, var(--bc) 35%, transparent); white-space: nowrap; }
+.hp-brand.on { background: var(--bc); color: #fff; border-color: var(--bc); }
+.hp-controls .hp-brands { flex-basis: 100%; padding: 0; }
+.hp-rows > .hp-row + .hp-row { border-top: 1px solid var(--border); padding-top: 4px; }

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 
-export interface PanelHost { id: number; name: string; max: number | null; submitted: boolean }
+export interface PanelHost { id: number; name: string; max: number | null; submitted: boolean; brands: { name: string; preferred: boolean }[] }
 export interface PanelStream { id: number; hostId: number; day: number; start: number; end: number; brand: string; platform: string; confirmed: boolean; room: string }
 
 const FIRST = 10, LAST = 24; // hours shown: 10:00 to midnight
@@ -30,6 +30,10 @@ export default function HostPanel({ year, month, days, hosts, avail, streams, co
   const [day, setDay] = useState(initialDay);
   const [hostId, setHostId] = useState<number>(hosts[0]?.id ?? 0);
   const [onlyFree, setOnlyFree] = useState(false);
+  const [brand, setBrand] = useState('');
+  const allBrands = useMemo(() => Object.keys(colors).filter(b => hosts.some(h => h.brands.some(x => x.name === b))), [colors, hosts]);
+  const canDo = (h: PanelHost) => !brand || h.brands.some(x => x.name === brand);
+  const shownHosts = hosts.filter(canDo);
 
   // Remember open/closed and the tab for this browser.
   useEffect(() => {
@@ -38,12 +42,13 @@ export default function HostPanel({ year, month, days, hosts, avail, streams, co
       if (v.open) setOpen(true);
       if (v.tab === 'host' || v.tab === 'day') setTab(v.tab);
       if (v.hostId && hosts.some(h => h.id === v.hostId)) setHostId(v.hostId);
+      if (typeof v.brand === 'string') setBrand(v.brand);
     } catch { /* ignore */ }
   }, [hosts]);
   useEffect(() => {
-    try { localStorage.setItem('hostPanel', JSON.stringify({ open, tab, hostId })); } catch { /* ignore */ }
+    try { localStorage.setItem('hostPanel', JSON.stringify({ open, tab, hostId, brand })); } catch { /* ignore */ }
     document.body.classList.toggle('host-panel-open', open);
-  }, [open, tab, hostId]);
+  }, [open, tab, hostId, brand]);
   useEffect(() => () => document.body.classList.remove('host-panel-open'), []);
 
   const byHostDay = useMemo(() => {
@@ -87,11 +92,19 @@ export default function HostPanel({ year, month, days, hosts, avail, streams, co
       </div>
     );
   };
+  const Brands = ({ h }: { h: PanelHost }) => (
+    <div className="hp-brands">
+      {h.brands.length ? h.brands.map(b => (
+        <span key={b.name} className={'hp-brand' + (b.name === brand ? ' on' : '')} style={{ '--bc': colors[b.name] || '#64748b' } as React.CSSProperties}
+          data-tip={`${h.name}: ${b.preferred ? 'Preferred' : 'Regular'} for ${b.name}`}>{b.preferred ? '\u2605 ' : ''}{b.name}</span>
+      )) : <span className="small muted">No brands set</span>}
+    </div>
+  );
   const Axis = () => (
     <div className="hp-axis">{[10, 12, 14, 16, 18, 20, 22].map(h => <span key={h} style={{ left: `${((h - FIRST) / (LAST - FIRST)) * 100}%` }}>{h}</span>)}</div>
   );
 
-  const dayRows = hosts
+  const dayRows = shownHosts
     .map(h => ({ h, free: freeHours(h.id, day), busy: (byHostDay.get(h.id + '|' + day) || []).length }))
     .filter(r => !onlyFree || r.free > 0)
     .sort((a, b) => (b.free > 0 ? 1 : 0) - (a.free > 0 ? 1 : 0) || b.free - a.free || a.h.name.localeCompare(b.h.name));
@@ -112,6 +125,13 @@ export default function HostPanel({ year, month, days, hosts, avail, streams, co
             <button type="button" className="hp-close" onClick={() => setOpen(false)} aria-label="Close">{'\u00d7'}</button>
           </div>
           <p className="small muted hp-legend"><span className="hp-key free" /> available <span className="hp-key" /> not available <span className="hp-key st" /> stream (tick = confirmed)</p>
+          <div className="hp-controls">
+            <select value={brand} onChange={e => { const b = e.target.value; setBrand(b); const ok = hosts.filter(h => !b || h.brands.some(x => x.name === b)); if (ok.length && !ok.some(h => h.id === hostId)) setHostId(ok[0].id); }} aria-label="Brand">
+              <option value="">All brands</option>
+              {allBrands.map(b => <option key={b} value={b}>Can stream {b}</option>)}
+            </select>
+            {brand && <span className="small muted">{shownHosts.length} host{shownHosts.length === 1 ? '' : 's'}</span>}
+          </div>
 
           {tab === 'day' ? (
             <>
@@ -132,17 +152,19 @@ export default function HostPanel({ year, month, days, hosts, avail, streams, co
                       <span className="muted"> {busy ? `${busy} today \u00b7 ` : ''}{countBy.get(h.id) || 0}{h.max ? `/${h.max}` : ''} this month{!h.submitted ? ' \u00b7 no availability sent' : ''}</span>
                     </button>
                     <Strip hid={h.id} d={day} />
+                    <Brands h={h} />
                   </div>
                 ))}
-                {!dayRows.length && <p className="small muted">No hosts available on this day.</p>}
+                {!dayRows.length && <p className="small muted">{brand ? `No hosts for ${brand}${onlyFree ? ' available' : ''} on this day.` : 'No hosts available on this day.'}</p>}
               </div>
             </>
           ) : (
             <>
               <div className="hp-controls">
                 <select value={hostId} onChange={e => setHostId(Number(e.target.value))} aria-label="Host">
-                  {hosts.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
+                  {(shownHosts.length ? shownHosts : hosts).map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
                 </select>
+                {host && <Brands h={host} />}
                 {host && <span className="small muted">{countBy.get(host.id) || 0}{host.max ? ` of ${host.max}` : ''} streams this month{!host.submitted ? ' \u00b7 no availability sent' : ''}</span>}
               </div>
               <Axis />
