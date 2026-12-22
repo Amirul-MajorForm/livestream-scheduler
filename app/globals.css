@@ -1194,3 +1194,40 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .room-drag.busy .room-grid { opacity: .7; }
 .drag-msg { font-size: 13px; padding: 6px 10px; border-radius: 8px; background: var(--good-bg); color: var(--text-primary); display: inline-block; margin: 0 0 8px; }
 .drag-msg.bad { background: var(--bad-bg); color: var(--bad); }
+.cal-item .t .dur { font-size: 9.5px; font-weight: 700; padding: 0 3px; border-radius: 3px; background: color-mix(in srgb, var(--text-secondary) 14%, transparent); color: var(--text-secondary); vertical-align: 1px; }
+
+/* ---------- Host panel beside the schedule list ---------- */
+.hp-tab { position: fixed; right: 0; top: 45%; z-index: 71; writing-mode: vertical-rl; transform: rotate(180deg); padding: 12px 7px; border-radius: 0 10px 10px 0; border: 1px solid var(--border); border-left: 0; background: var(--accent); color: #fff; font-weight: 700; font-size: 13px; box-shadow: 0 4px 14px rgba(15,23,42,.18); cursor: pointer; }
+.hp-tab.on { right: min(440px, 100vw); background: var(--surface); color: var(--accent); }
+.host-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); z-index: 70; background: var(--surface); border-left: 1px solid var(--border); box-shadow: -10px 0 30px rgba(15,23,42,.12); padding: 14px 14px 24px; overflow-y: auto; box-sizing: border-box; }
+.hp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hp-tabs button { font-size: 13px; }
+.hp-close { border: 0; background: none; font-size: 22px; line-height: 1; padding: 4px 8px; cursor: pointer; color: var(--text-secondary); }
+.hp-legend { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin: 8px 0; }
+.hp-key { display: inline-block; width: 12px; height: 10px; border-radius: 2px; background: var(--surface-alt); border: 1px solid var(--border); margin-left: 6px; }
+.hp-key.free { background: color-mix(in srgb, var(--good) 35%, var(--surface)); border-color: transparent; margin-left: 0; }
+.hp-key.st { background: var(--accent); border-color: transparent; }
+.hp-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.hp-controls select { flex: 1; min-width: 150px; }
+.hp-controls > button { padding: 4px 10px; }
+.hp-axis { position: relative; height: 14px; margin-left: 132px; font-size: 10px; color: var(--text-secondary); }
+.hp-axis span { position: absolute; transform: translateX(-50%); }
+.hp-axis span:first-child { transform: none; }
+.hp-rows { display: flex; flex-direction: column; gap: 3px; }
+.hp-row { display: grid; grid-template-columns: 128px 1fr; gap: 4px; align-items: center; padding: 2px 0; border-radius: 6px; }
+.hp-row.cur { background: var(--accent-light); }
+.hp-name { display: block; text-align: left; justify-content: flex-start; white-space: normal; border: 0; background: none; padding: 2px 4px; font-size: 12.5px; font-weight: 600; color: var(--text-primary); cursor: pointer; line-height: 1.25; overflow: hidden; border-radius: 4px; }
+.hp-name:hover { background: var(--surface-hover); }
+.hp-name:hover { color: var(--accent); }
+.hp-name .muted { display: block; font-weight: 400; font-size: 10.5px; }
+.hp-name.day { font-weight: 500; white-space: nowrap; }
+.hp-sale { margin-left: 4px; font-size: 9.5px; font-weight: 700; color: var(--setup); }
+.hp-strip { position: relative; display: grid; grid-template-columns: repeat(14, 1fr); gap: 1px; height: 22px; }
+.hp-hr { background: var(--surface-alt); border-radius: 2px; }
+.hp-hr.free { background: color-mix(in srgb, var(--good) 35%, var(--surface)); }
+.hp-stream { position: absolute; top: 3px; bottom: 3px; border-radius: 4px; color: #fff; font-size: 9.5px; font-weight: 700; line-height: 16px; padding: 0 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; box-shadow: 0 0 0 1.5px var(--surface); }
+.hp-stream:hover { text-decoration: none; filter: brightness(1.1); }
+/* Wide screens: make room for the panel instead of covering the table. */
+@media (min-width: 1280px) { body.host-panel-open .main-col { padding-right: min(440px, 100vw); box-sizing: border-box; } }
+.hp-stream.ok::before { content: '\2713 '; }
+@media (max-width: 700px) { .hp-tab.on { display: none; } .hp-axis { margin-left: 112px; } .hp-row { grid-template-columns: 108px 1fr; } }

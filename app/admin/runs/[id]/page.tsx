@@ -39,6 +39,7 @@ import { streamKey, canSetStatus } from '@/lib/streamLog';
 import InsightsPanel from '@/components/InsightsPanel';
 import CommentLink from '@/components/CommentLink';
 import RoomDrag from '@/components/RoomDrag';
+import HostPanel from '@/components/HostPanel';
 import { todaySG } from '@/lib/availabilityAccess';
 import { loadSuggestions } from '@/lib/insights';
 
@@ -518,6 +519,24 @@ export default async function RunPage({ params, searchParams }: { params: Promis
         </div>
       )}
 
+      {view === 'list' && await (async () => {
+        const subs = new Set((await query('SELECT host_id FROM availability_submissions WHERE month_id = $1', [m.id])).map(r => Number(r.host_id)));
+        const day = (d: any) => Number(String(d).slice(8, 10));
+        const av: Record<number, Record<number, number>> = {};
+        for (const a of avail as any[]) { const h = Number(a.host_id), d = day(a.date); (av[h] ??= {})[d] = (av[h][d] || 0) | (1 << Number(a.hour)); }
+        const busyHosts = new Set(streams.map(x => x.host_id).filter(Boolean));
+        const panelHosts = hosts.filter(h => h.active || busyHosts.has(h.id))
+          .map(h => ({ id: Number(h.id), name: String(h.name), max: h.max_streams_month == null ? null : Number(h.max_streams_month), submitted: subs.has(Number(h.id)) }))
+          .sort((a, b) => a.name.localeCompare(b.name));
+        const today = todaySG();
+        const first = df ? day(df) : today.slice(0, 7) === start.slice(0, 7) ? day(today) : 1;
+        return (
+          <HostPanel year={m.year} month={m.month} days={days} hosts={panelHosts} avail={av} colors={brandEdge} initialDay={first}
+            salesDays={Object.fromEntries(sales.map(x => [Number(x.day), String(x.name)]))}
+            streams={streams.filter(x => x.host_id).map(x => ({ id: x.id, hostId: Number(x.host_id), day: day(x.date), start: x.start_min, end: x.end_min,
+              brand: String(x.brand), platform: String(x.platform), confirmed: x.status === 'confirmed', room: String(x.room || '') }))} />
+        );
+      })()}
       {view === 'list' && (
         <>
           <ColumnWidths table='table[data-colkey^="run-list"]' />

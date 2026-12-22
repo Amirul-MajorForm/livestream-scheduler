@@ -77,7 +77,7 @@ export default function MonthCalendar({ year, month, streams, saleDays, showHost
                   const body = (
                     <>
                       {s.status === 'confirmed' && <span className="ck" title="Confirmed">{'\u2713'} </span>}
-                      <span className="t">{formatTime(s.start_min)}</span> <strong>{s.brand}</strong>{' '}
+                      <span className="t">{fmtRange(s.start_min, s.end_min)} <span className="dur">{Math.round((s.end_min - s.start_min) / 6) / 10}h</span></span> <strong>{s.brand}</strong>{' '}
                       {s.period === 'MEGA' && colors?.[s.brand] && <span className="mg">MEGA</span>}{' '}
                       <PlatformTag platform={s.platform} short />
                       {showHost && <div className={s.host_name ? 'h' : 'h nohost'}>{s.host_name || 'No host'}</div>}
