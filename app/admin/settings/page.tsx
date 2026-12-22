@@ -131,7 +131,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
         <div className="card">
           <h2 style={{ marginTop: 0 }}>Brands</h2>
-          <p className="small muted">After adding a brand, set which hosts can stream it on each host&rsquo;s page (new brands start as Excluded).</p>
+          <p className="small muted">After adding a brand, set which hosts can stream it on each host&rsquo;s page (new brands start as Excluded). Renaming a brand updates it everywhere: every month and version, sales, rates and planning rules, with comments and invites kept.</p>
           <table>
             <tbody>
               {brands.map(b => (

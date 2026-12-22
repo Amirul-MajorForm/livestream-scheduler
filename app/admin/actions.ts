@@ -12,6 +12,7 @@ import { runAndSave, importDataset, monthLabel } from '@/lib/data';
 import { parseWorkbook } from '@/lib/workbook';
 import { parsePlatforms } from '@/lib/scheduler';
 import { parsePctInput, parseTimeInput } from '@/lib/format';
+import { renameBrandEverywhere } from '@/lib/brandRename';
 import { streamKey, streamRow, logStream, rekey, describeChange, canSetStatus, setAdmin, setDevice } from '@/lib/streamLog';
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
@@ -849,12 +850,21 @@ export async function addBrand(f: FormData) {
   back('/admin/settings', 'Brand added. Set which hosts can stream it on each host’s page.');
 }
 
+/**
+ * Renames a brand everywhere, so its history stays joined up: the Brands list, every schedule version,
+ * sales and rate cards, the scheduler's saved summaries, planning rules, hosts' "what changed"
+ * snapshots, and the stream keys that tie comments, history, admins, devices and invites to streams.
+ */
 export async function renameBrand(f: FormData) {
   await requireAdmin();
-  const name = s(f, 'name');
+  const id = n(f, 'id'), name = s(f, 'name').replace(/\s+/g, ' ').slice(0, 80);
+  const brand = await one('SELECT name FROM brands WHERE id = $1', [id]);
+  if (!brand) back('/admin/settings', 'That brand no longer exists', 'bad');
   if (!name) back('/admin/settings', 'Enter a brand name', 'bad');
-  await query('UPDATE brands SET name = $2 WHERE id = $1', [n(f, 'id'), name]);
-  back('/admin/settings', 'Brand renamed');
+  if (name === brand.name) back('/admin/settings');
+  if (await one('SELECT id FROM brands WHERE lower(name) = lower($1) AND id <> $2', [name, id])) back('/admin/settings', `There's already a brand called ${name}`, 'bad');
+  const moved = await renameBrandEverywhere(String(brand.name), name, Number(id));
+  back('/admin/settings', `Renamed ${brand.name} to ${name}` + (moved ? ` (updated on ${moved} stream${moved === 1 ? '' : 's'}, in every month and version)` : ''));
 }
 
 export async function deleteBrand(f: FormData) {
