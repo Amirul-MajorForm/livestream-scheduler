@@ -299,7 +299,9 @@ export default async function RunPage({ params, searchParams }: { params: Promis
           )}
           <AutoAssignButton runId={run.id} confirmed={confirmedCount} />
           <Link className="btn" href={`${base}/client${sp.brand ? "?brand=" + encodeURIComponent(sp.brand) : ""}`} title="A clean picture of the schedule to send to a client (PNG)">Client view (image)</Link>
-          <a className="btn" href={`${base}/export`}>Export CSV</a>
+          {filtered
+            ? <a className="btn" href={`${base}/export?ids=${shown.map(x => x.id).join(',')}`} title="Exports only the streams shown by your filters, in the order shown">Export CSV ({shown.length} shown)</a>
+            : <a className="btn" href={`${base}/export${sp.sort ? `?ids=${shown.map(x => x.id).join(',')}` : ''}`}>Export CSV</a>}
           <form action={duplicateRun}><input type="hidden" name="runId" value={run.id} /><button type="submit">Duplicate</button></form>
           {!published && (
             <form action={deleteRun}>
