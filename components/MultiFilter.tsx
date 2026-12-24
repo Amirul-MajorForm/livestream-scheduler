@@ -10,7 +10,7 @@ import { MULTI_SEP } from '@/lib/multi';
  * with a search box. Either controlled (value + onChange), or inside a FilterForm with `name`:
  * then it writes a hidden input and re-submits the form when the ticks change.
  */
-export default function MultiFilter({ options, value, onChange, name, allLabel, noun, label }: {
+export default function MultiFilter({ options, value, onChange, name, allLabel, noun, label, keepOrder }: {
   options: { value: string; label: string }[];
   value: string[];
   onChange?: (next: string[]) => void;
@@ -20,6 +20,8 @@ export default function MultiFilter({ options, value, onChange, name, allLabel, 
   /** Plural used for "3 hosts" */
   noun: string;
   label: string;
+  /** Keep the options in the order given (e.g. Mon to Sun) instead of A to Z. */
+  keepOrder?: boolean;
 }) {
   const [sel, setSel] = useState<string[]>(value);
   const [open, setOpen] = useState(false);
@@ -41,7 +43,7 @@ export default function MultiFilter({ options, value, onChange, name, allLabel, 
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
   }, [open]);
 
-  const sorted = [...options].sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
+  const sorted = keepOrder ? options : [...options].sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
   const needle = q.trim().toLowerCase();
   const shown = sorted.filter(o => !needle || o.label.toLowerCase().includes(needle));
 
