@@ -5,6 +5,8 @@ import { query, tx } from '@/lib/db';
 import { ensureMonth, monthLabel, type MonthRow } from '@/lib/data';
 import { readStreamFileYears, type SheetStream } from '@/lib/streamImport';
 import { streamKey } from '@/lib/streamLog';
+import { logActivity } from '@/lib/activity';
+const c_log = (email: string, detail: string) => logActivity('/admin/import', detail, email);
 
 export const maxDuration = 120;
 
@@ -27,7 +29,7 @@ export async function POST(req: Request) {
   const year: number | 'all' = yearRaw === 'all' ? 'all' : Number(yearRaw);
   if (!(file instanceof File) || !file.size) return NextResponse.json({ error: 'Choose the .xlsx file' }, { status: 400 });
   if (file.size > 25 * 1024 * 1024) return NextResponse.json({ error: 'That file is too large (25 MB max)' }, { status: 400 });
-  if (!['preview', 'import'].includes(mode) || (year !== 'all' && !(year >= 2020 && year <= 2100))) return NextResponse.json({ error: 'Bad request' }, { status: 400 });
+  if (!['preview', 'import', 'fees'].includes(mode) || (year !== 'all' && !(year >= 2020 && year <= 2100))) return NextResponse.json({ error: 'Bad request' }, { status: 400 });
 
   const [hosts, brands, months] = await Promise.all([
     query<{ id: number; name: string }>('SELECT id, name FROM hosts'),
@@ -74,6 +76,31 @@ export async function POST(req: Request) {
 
   if (mode === 'preview') {
     return NextResponse.json({ sheet: parsed.sheet, months: summary, cancelled, problems, unknownHosts: parsed.unknownHosts, unknownBrands: parsed.unknownBrands });
+  }
+
+  // Talent fees only: put each imported stream's fee back to exactly what the sheet records
+  // (earlier imports added an agency share on top). Schedules and other sales are left alone.
+  if (mode === 'fees') {
+    const monthId = new Map(months.map(m => [`${m.year}-${m.month}`, m.id as number]));
+    let updated = 0, unchanged = 0, notFound = 0, before = 0, after = 0;
+    await tx(async c => {
+      for (const [key, list] of byMonth) {
+        const id = monthId.get(key);
+        if (id == null) { notFound += list.filter(s => s.fee != null).length; continue; }
+        for (const s of list) {
+          if (s.fee == null) continue;
+          const r = (await c.query(`UPDATE stream_sales x SET recorded_fee = $7 FROM (SELECT id, recorded_fee AS old FROM stream_sales
+              WHERE month_id = $1 AND date = $2 AND start_min = $3 AND brand = $4 AND platform = $5 AND host_name = $6 AND source = 'sheet' AND recorded_fee IS NOT NULL) o
+            WHERE x.id = o.id RETURNING o.old`, [id, s.date, s.start_min, s.brand, s.platform, s.host_name, s.fee])).rows;
+          if (!r.length) { notFound++; continue; }
+          before += Number(r[0].old); after += s.fee;
+          if (Math.abs(Number(r[0].old) - s.fee) > 0.005) updated++; else unchanged++;
+        }
+      }
+    });
+    await c_log(user.email, `Updated ${updated} talent fees from ${file.name}`);
+    revalidatePath('/admin');
+    return NextResponse.json({ fees: { updated, unchanged, notFound, before: Math.round(before * 100) / 100, after: Math.round(after * 100) / 100 } });
   }
 
   const chosen = String(form?.get('months') || '').split(',').filter(k => byMonth.has(k));

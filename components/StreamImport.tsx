@@ -18,15 +18,16 @@ export default function StreamImport() {
   const [file, setFile] = useState<File | null>(null);
   const [year, setYear] = useState('all');
   const thisYear = new Date().getFullYear();
-  const [busy, setBusy] = useState<'' | 'preview' | 'import'>('');
+  const [busy, setBusy] = useState<'' | 'preview' | 'import' | 'fees'>('');
+  const [fees, setFees] = useState<{ updated: number; unchanged: number; notFound: number; before: number; after: number } | null>(null);
   const [error, setError] = useState('');
   const [preview, setPreview] = useState<Preview | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [done, setDone] = useState<Done[] | null>(null);
 
-  async function send(mode: 'preview' | 'import') {
+  async function send(mode: 'preview' | 'import' | 'fees') {
     if (!file) { setError('Choose the .xlsx file first'); return; }
-    setBusy(mode); setError('');
+    setBusy(mode); setError(''); setFees(null);
     const fd = new FormData();
     fd.set('file', file); fd.set('year', year); fd.set('mode', mode);
     if (mode === 'import') fd.set('months', [...picked].join(','));
@@ -34,6 +35,7 @@ export default function StreamImport() {
       const res = await fetch('/api/import-streams', { method: 'POST', body: fd });
       const data = await res.json().catch(() => ({ error: 'The server didn’t answer properly. Try again.' }));
       if (!res.ok || data.error) { setError(data.error || 'Import failed'); return; }
+      if (mode === 'fees') { setFees(data.fees); return; }
       if (mode === 'preview') {
         setPreview(data); setDone(null);
         // Ticked to start with: months that have begun and aren't published in the app yet.
@@ -64,7 +66,16 @@ export default function StreamImport() {
           </select>
         </label>
         <div style={{ flex: '0 0 auto' }}><button type="button" className="primary" disabled={!file || !!busy} onClick={() => send('preview')}>{busy === 'preview' ? 'Reading…' : 'Check file'}</button></div>
+        <div style={{ flex: '0 0 auto' }}><button type="button" disabled={!file || !!busy} onClick={() => send('fees')}
+          title="Sets each imported stream's talent fee to exactly what the sheet records. Schedules and other sales aren't touched.">{busy === 'fees' ? 'Updating…' : 'Update talent fees only'}</button></div>
       </div>
+      {fees && (
+        <div className="notice ok slim" style={{ marginTop: 12 }}>
+          Talent fees updated to match the sheet: {fees.updated} changed, {fees.unchanged} already right
+          {fees.notFound ? `, ${fees.notFound} not found in the app (not imported, or edited since)` : ''}.
+          Total for these streams: {money(fees.before)} &rarr; {money(fees.after)}.
+        </div>
+      )}
       {error && <div className="notice bad slim" style={{ marginTop: 12 }}>{error}</div>}
 
       {preview && !done && (
