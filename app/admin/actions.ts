@@ -13,6 +13,7 @@ import { parseWorkbook } from '@/lib/workbook';
 import { parsePlatforms } from '@/lib/scheduler';
 import { parsePctInput, parseTimeInput } from '@/lib/format';
 import { renameBrandEverywhere } from '@/lib/brandRename';
+import { cleanCancelledBy, cancelledByLabel } from '@/lib/cancel';
 import { streamKey, streamRow, logStream, rekey, describeChange, canSetStatus, setAdmin, setDevice } from '@/lib/streamLog';
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
@@ -250,8 +251,8 @@ export async function duplicateRun(f: FormData) {
     const r = await c.query(`INSERT INTO schedule_runs(month_id, label, created_by, message, stats, sections, warnings)
       SELECT month_id, 'Copy of ' || coalesce(nullif(label,''), 'version #' || id), $2, message, stats, sections, warnings FROM schedule_runs WHERE id = $1 RETURNING id`, [runId, user.id]);
     const id = r.rows[0].id;
-    await c.query(`INSERT INTO scheduled_streams(run_id, date, start_min, end_min, host_id, host_name, brand, period, sale, platform, room, fixed, auto_assigned_host, edited, status, confirmed_at, cancel_reason, cancelled_at)
-      SELECT $2, date, start_min, end_min, host_id, host_name, brand, period, sale, platform, room, fixed, auto_assigned_host, edited, status, confirmed_at, cancel_reason, cancelled_at FROM scheduled_streams WHERE run_id = $1`, [runId, id]);
+    await c.query(`INSERT INTO scheduled_streams(run_id, date, start_min, end_min, host_id, host_name, brand, period, sale, platform, room, fixed, auto_assigned_host, edited, status, confirmed_at, cancel_reason, cancelled_at, cancelled_by)
+      SELECT $2, date, start_min, end_min, host_id, host_name, brand, period, sale, platform, room, fixed, auto_assigned_host, edited, status, confirmed_at, cancel_reason, cancelled_at, cancelled_by FROM scheduled_streams WHERE run_id = $1`, [runId, id]);
     return id;
   });
   back(`/admin/runs/${newId}`, 'Copied. Edit this version freely; the original is unchanged.');
@@ -594,8 +595,9 @@ export async function setStreamStatus(f: FormData) {
   const row = await streamRow(Number(n(f, 'id')), Number(runId));
   if (status === 'confirmed' && !row?.host_name) back(returnPath(f, runId), 'Assign a host before confirming this stream.', 'bad');
   const reason = s(f, 'reason').slice(0, 500);
-  await query(STATUS_SQL + ' WHERE id = $1 AND run_id = $2', [n(f, 'id'), runId, status, reason]);
-  if (row && row.status !== status) await logStatus(row, runId, status, reason, user.email);
+  const by = cleanCancelledBy(s(f, 'cancelled_by'));
+  await query(STATUS_SQL + ' WHERE id = $1 AND run_id = $2', [n(f, 'id'), runId, status, reason, by]);
+  if (row && row.status !== status) await logStatus(row, runId, status, reason, user.email, false, by);
   const live = !!(await one('SELECT 1 FROM months WHERE published_run_id = $1', [runId]));
   const cancelled = status !== 'confirmed' ? await cancelDroppedInvites(runId) : '';
   back(returnPath(f, runId) + `#s${n(f, 'id')}`, status === 'confirmed'
@@ -605,17 +607,32 @@ export async function setStreamStatus(f: FormData) {
 }
 
 const STATUSES = ['tentative', 'confirmed', 'cancelled'];
-/** Sets status ($3) and, for a cancellation, the reason ($4). Callers add their WHERE (with $1, $2). */
+/** Sets status ($3) and, for a cancellation, the reason ($4) and who cancelled ($5). Callers add their WHERE (with $1, $2). */
 const STATUS_SQL = `UPDATE scheduled_streams SET status = $3,
   confirmed_at = CASE WHEN $3 = 'confirmed' THEN coalesce(CASE WHEN status = 'confirmed' THEN confirmed_at END, now()) END,
   cancelled_at = CASE WHEN $3 = 'cancelled' THEN coalesce(CASE WHEN status = 'cancelled' THEN cancelled_at END, now()) END,
-  cancel_reason = CASE WHEN $3 = 'cancelled' THEN $4 ELSE '' END`;
+  cancel_reason = CASE WHEN $3 = 'cancelled' THEN $4 ELSE '' END,
+  cancelled_by = CASE WHEN $3 = 'cancelled' THEN $5 ELSE '' END`;
 
 /** History line, plus the reason as a comment so it stays with the stream across versions. */
-async function logStatus(r: Record<string, any>, runId: number | null, status: string, reason: string, email: string, bulk = false) {
+async function logStatus(r: Record<string, any>, runId: number | null, status: string, reason: string, email: string, bulk = false, by = '') {
   const key = streamKey(r as never);
-  await logStream(r.month_id, key, runId, 'Status', `${r.status} \u2192 ${status}${status === 'cancelled' && reason ? ': ' + reason : ''}${bulk ? ' (bulk)' : ''}`, email);
+  const who = status === 'cancelled' && by ? ` (by ${cancelledByLabel(by).toLowerCase()})` : '';
+  await logStream(r.month_id, key, runId, 'Status', `${r.status} \u2192 ${status}${who}${status === 'cancelled' && reason ? ': ' + reason : ''}${bulk ? ' (bulk)' : ''}`, email);
   if (status === 'cancelled' && reason) await query('INSERT INTO stream_comments (month_id, stream_key, body, author) VALUES ($1,$2,$3,$4)', [r.month_id, key, 'Cancelled: ' + reason, email]);
+}
+
+/** Analysis > Cancellations: record who cancelled a stream (e.g. one cancelled before this was asked). */
+export async function setCancelledBy(f: FormData) {
+  const user = await requireAdmin();
+  const to = s(f, 'returnTo').startsWith('/admin') ? s(f, 'returnTo') : '/admin/analysis?tab=cancellations';
+  const by = cleanCancelledBy(s(f, 'cancelled_by'));
+  if (!by) back(to, 'Pick who cancelled', 'bad');
+  const r = await one(`UPDATE scheduled_streams s SET cancelled_by = $2 FROM schedule_runs r WHERE s.id = $1 AND s.status = 'cancelled' AND r.id = s.run_id
+    RETURNING s.*, r.month_id`, [n(f, 'id'), by]);
+  if (!r) back(to, 'That stream is no longer cancelled', 'bad');
+  await logStream(r!.month_id, streamKey(r as never), r!.run_id, 'Status', `Cancelled by ${cancelledByLabel(by).toLowerCase()}`, user.email);
+  back(to, `Saved: cancelled by ${cancelledByLabel(by).toLowerCase()}`);
 }
 
 /** Confirms (or un-confirms) every stream id posted, e.g. all streams currently shown in the list. Streams without a host are skipped. */
@@ -628,8 +645,9 @@ export async function setManyStatus(f: FormData) {
   const reason = s(f, 'reason').slice(0, 500);
   const before = await query(`SELECT s.*, r.month_id FROM scheduled_streams s JOIN schedule_runs r ON r.id = s.run_id
     WHERE s.run_id = $1 AND s.id = ANY($2) AND s.status <> $3 AND ($3 <> 'confirmed' OR s.host_name <> '')`, [runId, ids, status]);
-  if (before.length) await query(STATUS_SQL + ' WHERE run_id = $1 AND id = ANY($2)', [runId, before.map(r => r.id), status, reason]);
-  for (const r of before) await logStatus(r, runId, status, reason, user.email, true);
+  const by = cleanCancelledBy(s(f, 'cancelled_by'));
+  if (before.length) await query(STATUS_SQL + ' WHERE run_id = $1 AND id = ANY($2)', [runId, before.map(r => r.id), status, reason, by]);
+  for (const r of before) await logStatus(r, runId, status, reason, user.email, true, by);
   const live = !!(await one('SELECT 1 FROM months WHERE published_run_id = $1', [runId]));
   const cancelled = status !== 'confirmed' ? await cancelDroppedInvites(runId) : '';
   back(returnPath(f, runId), `${before.length} stream${before.length === 1 ? '' : 's'} ${status === 'confirmed' ? 'confirmed' : status === 'cancelled' ? 'cancelled' : 'set back to tentative'}.` +
@@ -735,8 +753,9 @@ export async function bulkEditStreams(f: FormData) {
     else {
       const reason = s(f, 'reason').slice(0, 500);
       const ok = rows.filter(r => r.status !== status && (status !== 'confirmed' || r.host_name));
-      if (ok.length) await query(STATUS_SQL + ' WHERE run_id = $1 AND id = ANY($2::int[])', [runId, ok.map(r => r.id), status, reason]);
-      for (const r of ok) await logStatus(r, runId, status, reason, user.email, true);
+      const by = cleanCancelledBy(s(f, 'cancelled_by'));
+      if (ok.length) await query(STATUS_SQL + ' WHERE run_id = $1 AND id = ANY($2::int[])', [runId, ok.map(r => r.id), status, reason, by]);
+      for (const r of ok) await logStatus(r, runId, status, reason, user.email, true, by);
       done.push(`${ok.length} ${status === 'confirmed' ? 'confirmed' : status === 'cancelled' ? 'cancelled' : 'set to tentative'}`);
       const noHost = status === 'confirmed' ? rows.filter(r => r.status !== status && !r.host_name).length : 0;
       if (noHost) skipped.push(`${noHost} without a host can't be confirmed`);

@@ -1,5 +1,6 @@
 'use client';
 
+import { CANCELLED_BY } from '@/lib/cancel';
 import { useState } from 'react';
 import { useCount } from './BulkSelect';
 import { sendCalendarInvitesFor } from '@/app/admin/actions';
@@ -39,7 +40,13 @@ export default function BulkStreamBar({ canStatus, rooms, team, hosts, brands, s
         </select>
       )}
       {canStatus && status === 'cancelled' && (
-        <input name="reason" form="bulk-streams" placeholder="Reason (optional)" maxLength={500} aria-label="Why these streams are cancelled" className="bulk-reason" />
+        <>
+          <select name="cancelled_by" form="bulk-streams" required defaultValue="" aria-label="Who cancelled these streams">
+            <option value="" disabled>Cancelled by…</option>
+            {CANCELLED_BY.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+          </select>
+          <input name="reason" form="bulk-streams" placeholder="Reason (optional)" maxLength={500} aria-label="Why these streams are cancelled" className="bulk-reason" />
+        </>
       )}
       <select name="room" form="bulk-streams" defaultValue="__keep" aria-label="Room for ticked rows">
         <option value="__keep">Room: no change</option>

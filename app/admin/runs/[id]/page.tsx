@@ -10,6 +10,7 @@ import { START_MINS, type SummarySection } from '@/lib/scheduler';
 import Flash from '@/components/Flash';
 import ConfirmButton from '@/components/ConfirmButton';
 import StatusSelect from '@/components/StatusSelect';
+import { cancelledByLabel } from '@/lib/cancel';
 import SortHeader, { readSort, sortRows } from '@/components/SortHeader';
 import MonthCalendar, { type CalStream } from '@/components/MonthCalendar';
 import FlagLegend, { FLAG_HELP, SHORT_TAG } from '@/components/FlagLegend';
@@ -635,8 +636,8 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                           data-tip={'Status:\nOnly the people allowed to confirm streams can change this.'}>{s.status === 'confirmed' ? '\u2713 Confirmed' : s.status === 'cancelled' ? '\u2715 Cancelled' : 'Tentative'}</span>
                       )}
                       {s.status === 'cancelled' && (
-                        <div className="cancel-why" data-tip={'Cancelled' + (s.cancelled_at ? ' ' + fmtDateTime(s.cancelled_at) : '') + ':\n' + (s.cancel_reason || 'No reason given.')}>
-                          {s.cancel_reason || 'No reason given'}
+                        <div className="cancel-why" data-tip={'Cancelled' + (s.cancelled_by ? ' by ' + cancelledByLabel(s.cancelled_by).toLowerCase() : '') + (s.cancelled_at ? ' ' + fmtDateTime(s.cancelled_at) : '') + ':\n' + (s.cancel_reason || 'No reason given.')}>
+                          {s.cancelled_by ? cancelledByLabel(s.cancelled_by) + (s.cancel_reason ? ': ' : '') : ''}{s.cancel_reason || (s.cancelled_by ? '' : 'No reason given')}
                         </div>
                       )}
                     </td>

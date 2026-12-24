@@ -11,10 +11,11 @@ import PieChart from '@/components/PieChart';
 import LineChart from '@/components/LineChart';
 import FilterForm from '@/components/FilterForm';
 import TimingHeatmap, { type TMetric } from '@/components/TimingHeatmap';
+import CancellationTracker from '@/components/CancellationTracker';
 
 export const dynamic = 'force-dynamic';
 
-type SP = { y?: string; mf?: string; mt?: string; b?: string; h?: string; p?: string; pd?: string; mx?: string; tab?: string; hm?: string; cm?: string; tm?: string; tc?: string; pm?: string };
+type SP = { y?: string; mf?: string; mt?: string; b?: string; h?: string; p?: string; pd?: string; mx?: string; tab?: string; hm?: string; cm?: string; tm?: string; tc?: string; pm?: string; cb?: string; hc?: string };
 const PLATFORM_LABEL = { tiktok: 'TikTok', shopee: 'Shopee' } as const;
 type Plat = keyof typeof PLATFORM_LABEL;
 // On a platform if scheduled there, or if sales were entered there (some sheet rows list one platform
@@ -58,7 +59,7 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
 
   const mf = sp.mf ? Number(sp.mf) : null, mt = sp.mt ? Number(sp.mt) : null;
   const metric = sp.mx === 'fee' || sp.mx === 'streams' ? sp.mx : 'gmv';
-  const tab = sp.tab === 'timing' ? 'timing' : 'overview';
+  const tab = sp.tab === 'timing' ? 'timing' : sp.tab === 'cancellations' ? 'cancellations' : 'overview';
   const heatMetric: TMetric = sp.hm === 'gmv' || sp.hm === 'gps' || sp.hm === 'streams' ? sp.hm : 'gph';
   // Platform filter: TikTok = every stream that ran on TikTok, counting only its TikTok GMV (and the
   // matching share of its fee); Shopee likewise; all platforms = TikTok + Shopee together.
@@ -258,7 +259,10 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
       <div className="tabs" role="tablist" aria-label="Analysis view">
         <Link href={q({ tab: null })} className={tab === 'overview' ? 'on' : ''} role="tab" aria-selected={tab === 'overview'}>Overview</Link>
         <Link href={q({ tab: 'timing' })} className={tab === 'timing' ? 'on' : ''} role="tab" aria-selected={tab === 'timing'}>Timing heatmap</Link>
+        <Link href="/admin/analysis?tab=cancellations" className={tab === 'cancellations' ? 'on' : ''} role="tab" aria-selected={tab === 'cancellations'}>Cancellations</Link>
       </div>
+
+      {tab === 'cancellations' ? <CancellationTracker sp={sp} colors={colors} /> : <>
 
       {years.length === 1 && (
         <div className="notice info slim">
@@ -559,6 +563,7 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
           </>)}
         </>
       )}
+      </>}
     </>
   );
 }
