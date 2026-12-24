@@ -13,7 +13,8 @@ const SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 const API = process.env.GCAL_API_BASE || 'https://www.googleapis.com/calendar/v3';
 
 export const gcalSender = () => process.env.GCAL_SENDER || 'live@majorform.co';
-const calendarId = () => process.env.GCAL_CALENDAR_ID || 'primary';
+/** The calendar new invites go on (e.g. the shared Livestream 2.0 calendar); 'primary' = the sender's own. */
+export const calendarId = () => (process.env.GCAL_CALENDAR_ID || '').trim() || 'primary';
 
 function key(): { client_email: string; private_key: string; token_uri?: string } | null {
   const raw = (process.env.GOOGLE_SERVICE_ACCOUNT_JSON || '').trim();
@@ -43,8 +44,8 @@ async function token() {
   return cached.token;
 }
 
-async function call(method: string, path: string, body?: unknown) {
-  const res = await fetch(`${API}/calendars/${encodeURIComponent(calendarId())}${path}`, {
+async function call(method: string, path: string, body?: unknown, cal = calendarId()) {
+  const res = await fetch(`${API}/calendars/${encodeURIComponent(cal || 'primary')}${path}`, {
     method, headers: { authorization: 'Bearer ' + (await token()), 'content-type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -60,6 +61,9 @@ async function call(method: string, path: string, body?: unknown) {
 export const gcal = {
   check: () => call('GET', ''),
   insert: (event: unknown) => call('POST', '/events?sendUpdates=all', event) as Promise<{ id: string }>,
-  patch: (id: string, event: unknown, notify = false) => call('PATCH', `/events/${encodeURIComponent(id)}?sendUpdates=${notify ? 'all' : 'none'}`, event),
-  remove: (id: string) => call('DELETE', `/events/${encodeURIComponent(id)}?sendUpdates=all`),
+  patch: (id: string, event: unknown, notify = false, cal?: string) => call('PATCH', `/events/${encodeURIComponent(id)}?sendUpdates=${notify ? 'all' : 'none'}`, event, cal),
+  remove: (id: string, cal?: string) => call('DELETE', `/events/${encodeURIComponent(id)}?sendUpdates=all`, undefined, cal),
+  /** Moves an event (guests and all) to another calendar, without emailing anyone. */
+  move: (id: string, from: string, to = calendarId()) =>
+    call('POST', `/events/${encodeURIComponent(id)}/move?destination=${encodeURIComponent(to)}&sendUpdates=none`, undefined, from),
 };

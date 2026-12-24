@@ -5,7 +5,7 @@ import { streamKey } from './streamLog';
 import { formatTime } from './format';
 import { splitHosts } from './earnings';
 import { planInvites, localDateTime, type Wanted } from './inviteplan';
-import { gcal, gcalConfigured } from './googleCalendar';
+import { gcal, gcalConfigured, calendarId } from './googleCalendar';
 import { todaySG } from './availabilityAccess';
 
 /** Hosts with the address their invites go to: the login email, or the calendar email if they have no login. */
@@ -134,32 +134,39 @@ export async function sendInvites(monthId: number, onlyKeys?: Set<string>, cance
     plan.cancel = [];
   }
   const done = { created: 0, updated: 0, cancelled: 0 }, errors: string[] = [];
+  const cal = calendarId();
+  const calOf = new Map((await query('SELECT stream_key, calendar_id FROM calendar_invites WHERE month_id = $1', [monthId]))
+    .map(r => [r.stream_key as string, (r.calendar_id as string) || 'primary']));
   for (const w of plan.create) {
     try {
       const ev = await gcal.insert(w.body);
-      await query(`INSERT INTO calendar_invites (month_id, stream_key, date, event_id, attendees, sig) VALUES ($1,$2,$3,$4,$5,$6)
-        ON CONFLICT (month_id, stream_key) DO UPDATE SET event_id = EXCLUDED.event_id, date = EXCLUDED.date, attendees = EXCLUDED.attendees, sig = EXCLUDED.sig, updated_at = now()`,
-        [monthId, w.key, w.date, ev.id, w.attendees, w.sig]);
+      await query(`INSERT INTO calendar_invites (month_id, stream_key, date, event_id, attendees, sig, calendar_id) VALUES ($1,$2,$3,$4,$5,$6,$7)
+        ON CONFLICT (month_id, stream_key) DO UPDATE SET event_id = EXCLUDED.event_id, date = EXCLUDED.date, attendees = EXCLUDED.attendees, sig = EXCLUDED.sig, calendar_id = EXCLUDED.calendar_id, updated_at = now()`,
+        [monthId, w.key, w.date, ev.id, w.attendees, w.sig, cal]);
       done.created++;
     } catch (e) { errors.push(`${w.key}: ${(e as Error).message}`); }
   }
   for (const w of plan.update) {
     try {
-      try { await gcal.patch(w.event_id, w.body, w.notify); }
-      catch (e) {
+      try {
+        // An invite still on an older calendar moves to the current one first (quietly), then updates.
+        const from = calOf.get(w.fromKey) || 'primary';
+        if (from !== cal) await gcal.move(w.event_id, from, cal);
+        await gcal.patch(w.event_id, w.body, w.notify, cal);
+      } catch (e) {
         // Deleted by hand in Google: send it again as a new invite.
         if ((e as { status?: number }).status !== 404 && (e as { status?: number }).status !== 410) throw e;
         const ev = await gcal.insert(w.body); w.event_id = ev.id;
       }
       // A moved stream keeps its event: the saved invite moves to the stream's new key.
-      await query('UPDATE calendar_invites SET stream_key = $7, event_id = $3, date = $4, attendees = $5, sig = $6, updated_at = now() WHERE month_id = $1 AND stream_key = $2',
-        [monthId, w.fromKey, w.event_id, w.date, w.attendees, w.sig, w.key]);
+      await query('UPDATE calendar_invites SET stream_key = $7, event_id = $3, date = $4, attendees = $5, sig = $6, calendar_id = $8, updated_at = now() WHERE month_id = $1 AND stream_key = $2',
+        [monthId, w.fromKey, w.event_id, w.date, w.attendees, w.sig, w.key, cal]);
       done.updated++;
     } catch (e) { errors.push(`${w.key}: ${(e as Error).message}`); }
   }
   for (const c of plan.cancel) {
     try {
-      try { await gcal.remove(c.event_id); }
+      try { await gcal.remove(c.event_id, calOf.get(c.key) || 'primary'); }
       catch (e) { if (![404, 410].includes((e as { status?: number }).status || 0)) throw e; }
       await query('DELETE FROM calendar_invites WHERE month_id = $1 AND stream_key = $2', [monthId, c.key]);
       done.cancelled++;
@@ -176,4 +183,29 @@ export async function sendInvites(monthId: number, onlyKeys?: Set<string>, cance
 export async function cancelRemovedInvites(monthId: number) {
   if (!gcalConfigured()) return null;
   return sendInvites(monthId, undefined, true);
+}
+
+/** Invites whose events are on a different calendar from the current one (e.g. sent before switching to Livestream 2.0). */
+export async function invitesElsewhere() {
+  const r = await query('SELECT count(*)::int AS n FROM calendar_invites WHERE calendar_id <> $1', [calendarId()]);
+  return Number(r[0]?.n || 0);
+}
+
+/**
+ * Moves every invite on another calendar to the current one. Guests keep their invite and get no email.
+ * Events already deleted in Google are marked as moved, so the next send simply recreates them if needed.
+ */
+export async function moveInvitesToCurrentCalendar() {
+  const cal = calendarId();
+  const rows = await query('SELECT month_id, stream_key, event_id, calendar_id FROM calendar_invites WHERE calendar_id <> $1 ORDER BY date', [cal]);
+  let moved = 0, gone = 0;
+  const errors: string[] = [];
+  for (const r of rows) {
+    try {
+      try { await gcal.move(r.event_id, r.calendar_id || 'primary', cal); moved++; }
+      catch (e) { if (![404, 410].includes((e as { status?: number }).status || 0)) throw e; gone++; }
+      await query('UPDATE calendar_invites SET calendar_id = $3 WHERE month_id = $1 AND stream_key = $2', [r.month_id, r.stream_key, cal]);
+    } catch (e) { errors.push(`${String(r.stream_key).split('|')[0]}: ${(e as Error).message}`); }
+  }
+  return { moved, gone, errors };
 }

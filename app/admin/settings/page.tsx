@@ -1,9 +1,10 @@
-import { gcalConfigured, gcalSender } from '@/lib/googleCalendar';
+import { gcalConfigured, gcalSender, calendarId } from '@/lib/googleCalendar';
+import { invitesElsewhere } from '@/lib/hostInvites';
 import { query } from '@/lib/db';
 import { requireAdmin } from '@/lib/auth';
 import Flash from '@/components/Flash';
 import ConfirmButton from '@/components/ConfirmButton';
-import { addBrand, renameBrand, deleteBrand, addRoom, updateRoom, renameRoom, deleteRoom, addDevice, renameDevice, deleteDevice, addAdmin, deleteAdmin, renameAdmin, testCalendarConnection, saveStatusEditors, resetCalendarLink } from '../actions';
+import { addBrand, renameBrand, deleteBrand, addRoom, updateRoom, renameRoom, deleteRoom, addDevice, renameDevice, deleteDevice, addAdmin, deleteAdmin, renameAdmin, testCalendarConnection, moveInvitesAction, saveStatusEditors, resetCalendarLink } from '../actions';
 import { headers } from 'next/headers';
 import { calendarToken, CALENDAR_DAYS_BACK } from '@/lib/teamCalendar';
 import CopyField from '@/components/CopyField';
@@ -21,6 +22,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   ]);
   const canEditList = editors.includes(me.email.toLowerCase());
   const h = await headers();
+  const elsewhere = gcalConfigured() ? await invitesElsewhere() : 0;
   const origin = `${h.get('x-forwarded-proto') || 'https'}://${h.get('x-forwarded-host') || h.get('host')}`;
   const calUrl = `${origin}/cal/team-${await calendarToken()}.ics`;
   return (
@@ -52,6 +54,19 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           plus an update when it changes and a cancellation if it&rsquo;s dropped. You send them with <em>Send invites</em> on the published version.
           Invites go to each host&rsquo;s login email.
         </p>
+        <p className="small" style={{ marginTop: 0 }}>
+          Invites go on the calendar <strong>{calendarId() === 'primary' ? `${gcalSender()} (its own calendar)` : calendarId()}</strong>
+          {calendarId() === 'primary'
+            ? <>. To use a shared team calendar (e.g. Livestream 2.0), set <code>GCAL_CALENDAR_ID</code> on Railway to its Calendar ID and give {gcalSender()} &ldquo;Make changes to events&rdquo; on it.</>
+            : <>, so anyone subscribed to it sees every stream as soon as invites are sent.</>}
+        </p>
+        {gcalConfigured() && elsewhere > 0 && (
+          <form action={moveInvitesAction} className="inline" style={{ marginBottom: 10, flexWrap: 'wrap' }}>
+            <span className="badge warn">{elsewhere} invite{elsewhere === 1 ? '' : 's'} on another calendar</span>
+            <span className="small muted">Sent before the calendar changed. Moving keeps each host&rsquo;s invite and sends no emails.</span>
+            <button type="submit" className="primary">Move them to this calendar</button>
+          </form>
+        )}
         {gcalConfigured()
           ? <form action={testCalendarConnection} className="inline"><span className="badge ok">Set up</span><button type="submit">Test connection</button></form>
           : <p className="small" style={{ margin: 0 }}><span className="badge warn">Not set up</span> Your Google Workspace admin needs to create the connection (see the setup steps), then add the key to the app on Railway.</p>}

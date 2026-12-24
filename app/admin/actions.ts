@@ -1250,6 +1250,18 @@ export async function sendCalendarInvites(f: FormData) {
   back(to, `Calendar invites: ${msg}`);
 }
 
+/** Settings: moves invites sent to an older calendar onto the current one (GCAL_CALENDAR_ID). */
+export async function moveInvitesAction() {
+  const user = await requireAdmin();
+  const { moveInvitesToCurrentCalendar } = await import('@/lib/hostInvites');
+  let r: Awaited<ReturnType<typeof moveInvitesToCurrentCalendar>>;
+  try { r = await moveInvitesToCurrentCalendar(); } catch (e) { back('/admin/settings#invites', (e as Error).message, 'bad'); }
+  await logActivity('/admin/settings', `Moved ${r.moved} calendar invites to the current calendar`, user.email);
+  back('/admin/settings#invites', `Moved ${r.moved} invite${r.moved === 1 ? '' : 's'} to the shared calendar` +
+    (r.gone ? `; ${r.gone} had been deleted in Google` : '') +
+    (r.errors.length ? `. ${r.errors.length} couldn't be moved: ${r.errors.slice(0, 3).join('; ')}` : ''), r.errors.length ? 'bad' : 'ok');
+}
+
 /** Settings: checks the Google Calendar connection works. */
 export async function testCalendarConnection() {
   await requireAdmin();
