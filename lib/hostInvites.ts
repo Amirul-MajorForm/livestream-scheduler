@@ -46,7 +46,8 @@ async function wanted(monthId: number) {
     const mega = s.period === 'MEGA';
     const admin = adminOf.get(key) || '';
     const body = {
-      summary: `${mega ? 'MEGA ' : ''}${s.brand} livestream · ${s.platform}`,
+      // e.g. "Shiseido Professional x Naomi [Shopee]"; co-hosts are joined with &.
+      summary: `${s.brand} x ${splitHosts(s.host_name).join(' & ') || 'Host TBC'} [${s.platform}]`,
       location: s.room || '',
       description: [
         `Host: ${s.host_name}`,
