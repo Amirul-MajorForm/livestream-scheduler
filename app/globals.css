@@ -1251,3 +1251,5 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .inv-pick .inv-send { order: 2; }
 .inv-quick { gap: 10px; margin: 8px 0 0; }
 .inv-preview tr.inv-off td { opacity: .45; }
+.inv-filters { gap: 8px; margin: 8px 0 0; flex-wrap: wrap; }
+.inv-filters, .inv-quick { display: flex; align-items: center; }

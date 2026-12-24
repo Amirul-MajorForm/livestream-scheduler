@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { sendCalendarInvites } from '@/app/admin/actions';
+import MultiFilter from './MultiFilter';
 
 const ACTION = { new: 'New invite (emailed)', update: 'Update (emailed: host changed)', quiet: 'Quiet update', cancel: 'Cancellation (emailed)', sent: 'Sent, up to date' } as const;
 
@@ -9,27 +10,52 @@ export interface PickRow { key: string; when: string; brand: string; platform: s
 
 /** Recipients list with a tick box per invite to send, and Send for the ticked ones. */
 export default function InvitePicker({ rows, monthId, returnTo, people }: { rows: PickRow[]; monthId: number; returnTo: string; people: number }) {
-  const sendable = rows.filter(r => r.action !== 'sent');
-  const [picked, setPicked] = useState<Set<string>>(() => new Set(sendable.map(r => r.action + r.key)));
-  const all = sendable.length > 0 && picked.size === sendable.length;
+  const [brands, setBrands] = useState<string[]>([]);
+  const [hosts, setHosts] = useState<string[]>([]);
+  const brandOpts = [...new Set(rows.map(r => r.brand))].sort((a, b) => a.localeCompare(b));
+  const hostOpts = [...new Set(rows.flatMap(r => r.people.map(p => p.name)))].sort((a, b) => a.localeCompare(b));
+  // Filters apply instantly; only invites that are shown and ticked are sent.
+  const shown = rows.filter(r => (!brands.length || brands.includes(r.brand)) && (!hosts.length || r.people.some(p => hosts.includes(p.name))));
+  const filtering = brands.length > 0 || hosts.length > 0;
+  const allSendable = rows.filter(r => r.action !== 'sent');
+  const sendable = shown.filter(r => r.action !== 'sent');
+  const idOf = (r: PickRow) => r.action + r.key;
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(allSendable.map(idOf)));
+  const toSend = sendable.filter(r => picked.has(idOf(r))).map(idOf);
+  const all = sendable.length > 0 && toSend.length === sendable.length;
   const toggle = (id: string) => setPicked(p => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const setAll = (on: boolean) => setPicked(new Set(on ? sendable.map(r => r.action + r.key) : []));
-  const pickAction = (a: PickRow['action'][]) => setPicked(new Set(sendable.filter(r => a.includes(r.action)).map(r => r.action + r.key)));
+  // Quick picks change only the rows on screen.
+  const setShown = (want: (r: PickRow) => boolean) => setPicked(p => {
+    const n = new Set(p);
+    sendable.forEach(r => { if (want(r)) n.add(idOf(r)); else n.delete(idOf(r)); });
+    return n;
+  });
+  const setAll = (on: boolean) => setShown(() => on);
+  const pickAction = (a: PickRow['action'][]) => setShown(r => a.includes(r.action));
   const has = (a: PickRow['action']) => sendable.some(r => r.action === a);
+  const opts = (xs: string[]) => xs.map(x => ({ value: x, label: x }));
 
   return (
     <form action={sendCalendarInvites} className="inv-pick">
       <input type="hidden" name="monthId" value={monthId} />
       <input type="hidden" name="returnTo" value={returnTo} />
-      {sendable.length > 0 && <input type="hidden" name="picked" value="1" />}
-      {[...picked].map(id => <input key={id} type="hidden" name="pick" value={id} />)}
-      {sendable.length > 0 && (
-        <button type="submit" className="primary inv-send" disabled={!picked.size}>
-          {all ? `Send invites (${picked.size})` : `Send selected (${picked.size})`}
+      {allSendable.length > 0 && <input type="hidden" name="picked" value="1" />}
+      {toSend.map(id => <input key={id} type="hidden" name="pick" value={id} />)}
+      {allSendable.length > 0 && (
+        <button type="submit" className="primary inv-send" disabled={!toSend.length}>
+          {all && !filtering ? `Send invites (${toSend.length})` : `Send selected (${toSend.length})`}
         </button>
       )}
       <details className="inv-preview">
-        <summary>Preview recipients ({rows.length} stream{rows.length === 1 ? '' : 's'}, {people} host{people === 1 ? '' : 's'}){sendable.length > 0 && !all && ` · ${picked.size} of ${sendable.length} selected`}</summary>
+        <summary>Preview recipients ({rows.length} stream{rows.length === 1 ? '' : 's'}, {people} host{people === 1 ? '' : 's'}){(filtering || !all) && allSendable.length > 0 && ` · ${toSend.length} selected`}</summary>
+        <div className="inline inv-filters">
+          <MultiFilter label="Brand" allLabel="All brands" noun="brands" options={opts(brandOpts)} value={brands} onChange={setBrands} />
+          <MultiFilter label="Host" allLabel="All hosts" noun="hosts" options={opts(hostOpts)} value={hosts} onChange={setHosts} />
+          {filtering && <>
+            <span className="small muted">{shown.length} of {rows.length} shown. Only the invites shown are sent.</span>
+            <button type="button" className="link small" onClick={() => { setBrands([]); setHosts([]); }}>Clear filters</button>
+          </>}
+        </div>
         {sendable.length > 1 && (
           <div className="inline small inv-quick">
             Select:
@@ -47,8 +73,8 @@ export default function InvitePicker({ rows, monthId, returnTo, people }: { rows
               <th>Stream</th><th>Invite goes to</th><th>Status</th>
             </tr></thead>
             <tbody>
-              {rows.map(r => {
-                const id = r.action + r.key;
+              {shown.map(r => {
+                const id = idOf(r);
                 return (
                   <tr key={id} className={r.action !== 'sent' && !picked.has(id) ? 'inv-off' : ''}>
                     <td>{r.action !== 'sent' && <input type="checkbox" checked={picked.has(id)} onChange={() => toggle(id)} aria-label={`Send ${r.when} ${r.brand}`} />}</td>
@@ -58,6 +84,7 @@ export default function InvitePicker({ rows, monthId, returnTo, people }: { rows
                   </tr>
                 );
               })}
+              {!shown.length && <tr><td colSpan={4} className="muted">No invites for this brand and host.</td></tr>}
             </tbody>
           </table>
         </div>
