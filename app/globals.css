@@ -1246,3 +1246,8 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .assign-modal { background: rgba(15, 23, 42, .45); }
 .assign-box label.inline { display: flex; gap: 8px; margin: 4px 0; }
 .rates-diff { margin: 4px 0; } .rates-diff ul { margin: 4px 0 6px; padding-left: 18px; max-height: 220px; overflow: auto; } .rates-diff.bad summary { color: var(--danger, #b91c1c); }
+
+.inv-pick { display: contents; }
+.inv-pick .inv-send { order: 2; }
+.inv-quick { gap: 10px; margin: 8px 0 0; }
+.inv-preview tr.inv-off td { opacity: .45; }

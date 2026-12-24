@@ -4,8 +4,7 @@ import { fmtDate } from '@/lib/format';
 import { formatTime } from '@/lib/scheduler';
 import { gcalSender } from '@/lib/googleCalendar';
 import { sendCalendarInvites } from '@/app/admin/actions';
-
-const ACTION = { new: 'New invite (emailed)', update: 'Update (emailed: host changed)', quiet: 'Quiet update', cancel: 'Cancellation (emailed)', sent: 'Sent, up to date' } as const;
+import InvitePicker from './InvitePicker';
 
 /** On the published version: send hosts Google Calendar invites for confirmed streams (and updates / cancellations). */
 export default async function InvitesBar({ monthId, returnTo }: { monthId: number; returnTo: string }) {
@@ -27,25 +26,10 @@ export default async function InvitesBar({ monthId, returnTo }: { monthId: numbe
         {noEmail.length > 0 && <div className="small muted">No email for {noEmail.join(', ')}: give them a login on their host page to include them.</div>}
       </div>
       {configured && recipients.length > 0 && (
-        <details className="inv-preview">
-          <summary>Preview recipients ({recipients.length} stream{recipients.length === 1 ? '' : 's'}, {people} host{people === 1 ? '' : 's'})</summary>
-          <div className="table-wrap">
-            <table className="compact">
-              <thead><tr><th>Stream</th><th>Invite goes to</th><th>Status</th></tr></thead>
-              <tbody>
-                {recipients.map(r => (
-                  <tr key={r.action + r.key}>
-                    <td className="nw">{fmtDate(r.date)} {formatTime(r.start)} &middot; {r.brand} &middot; <span className="muted">{r.platform}</span></td>
-                    <td>{r.people.map(p => <div key={p.email}><strong>{p.name}</strong> <span className="muted small">{p.email}</span></div>)}</td>
-                    <td className="nw"><span className={'inv-act ' + r.action}>{ACTION[r.action]}</span></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
+        <InvitePicker monthId={monthId} returnTo={returnTo} people={people}
+          rows={recipients.map(r => ({ key: r.key, when: `${fmtDate(r.date)} ${formatTime(r.start)}`, brand: r.brand, platform: r.platform, action: r.action, people: r.people }))} />
       )}
-      {configured && n > 0 && (
+      {configured && n > 0 && recipients.length === 0 && (
         <form action={sendCalendarInvites}>
           <input type="hidden" name="monthId" value={monthId} />
           <input type="hidden" name="returnTo" value={returnTo} />

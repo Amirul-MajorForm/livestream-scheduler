@@ -125,8 +125,15 @@ export async function inviteStatus(monthId: number) {
  * Sends what changed to Google; each step is saved as it goes, so a failure part-way can simply be re-run.
  * With onlyKeys, sends just the new and changed invites for those streams (no cancellations).
  */
-export async function sendInvites(monthId: number, onlyKeys?: Set<string>, cancelOnly = false) {
+export async function sendInvites(monthId: number, onlyKeys?: Set<string>, cancelOnly = false,
+  pick?: { create: Set<string>; update: Set<string>; cancel: Set<string> }) {
   const { plan } = await previewInvites(monthId);
+  // Only the invites ticked in the recipients list.
+  if (pick) {
+    plan.create = plan.create.filter(w => pick.create.has(w.key));
+    plan.update = plan.update.filter(w => pick.update.has(w.key));
+    plan.cancel = plan.cancel.filter(c => pick.cancel.has(c.key));
+  }
   if (cancelOnly) { plan.create = []; plan.update = []; }
   if (onlyKeys) {
     plan.create = plan.create.filter(w => onlyKeys.has(w.key));
