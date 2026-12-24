@@ -50,7 +50,7 @@ export default async function HostPage({ params, searchParams }: { params: Promi
             </div>
             <div className="form-row" style={{ marginTop: 10 }}>
               {login?.email
-                ? <div className="field">Calendar invites<input type="hidden" name="email" value={h.email ?? ''} /><span className="small" style={{ paddingTop: 8 }}>Sent to the login email, <strong>{login.email}</strong></span></div>
+                ? <div className="field"><span>Calendar invites</span><input type="hidden" name="email" value={h.email ?? ''} /><span className="small" style={{ paddingTop: 8 }}>Sent to the login email, <strong>{login.email}</strong> &middot; <a href="#login">Change</a></span></div>
                 : <label className="field">Calendar email<input name="email" type="email" defaultValue={h.email} placeholder="used until the host has a login" /></label>}
               <label className="field">Phone<input name="phone" defaultValue={h.phone} placeholder="e.g. 9123 4567" /></label>
             </div>
@@ -100,9 +100,9 @@ export default async function HostPage({ params, searchParams }: { params: Promi
       </form>
 
       <div className="grid2" style={{ marginTop: 20 }}>
-        <div className="card">
+        <div className="card" id="login">
           <h2 style={{ marginTop: 0 }}>Login</h2>
-          <p className="small muted">The host signs in with this email to enter availability and see their schedule.</p>
+          <p className="small muted">The host signs in with this email to enter availability and see their schedule. Calendar invites go to it too: after changing it, send the updates on the published schedule.</p>
           <form action={setHostLogin} className="form-row">
             <input type="hidden" name="hostId" value={h.id} />
             <label className="field">Email<input name="email" type="email" defaultValue={login?.email ?? ''} required /></label>
