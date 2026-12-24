@@ -76,7 +76,9 @@ export default function MultiFilter({ options, value, onChange, name, allLabel, 
         <span className="caret" aria-hidden="true">&#9662;</span>
       </button>
       {open && createPortal(
-        <div ref={pop} className="admin-pop pick-pop mf-pop" style={{ top: pos.top, left: pos.left }} role="dialog" aria-label={label}>
+        <div ref={pop} className="admin-pop pick-pop mf-pop" style={{ top: pos.top, left: pos.left }} role="dialog" aria-label={label}
+          // React passes events up through portals: keep ticks and typing from re-submitting the filter form early.
+          onChange={e => e.stopPropagation()} onInput={e => e.stopPropagation()}>
           <input autoFocus className="pick-search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search…" aria-label="Search"
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (shown.length === 1) toggle(shown[0].value); } }} />
           <div className="mf-actions small">

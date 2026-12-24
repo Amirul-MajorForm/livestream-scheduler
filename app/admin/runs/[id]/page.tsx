@@ -161,7 +161,8 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   const st = ['confirmed', 'tentative', 'cancelled'].includes(sp.st || '') ? sp.st! : ['confirmed', 'tentative'].includes(sp.show || '') ? sp.show! : '';
   const pe = ['BAU', 'MEGA'].includes(sp.pe || '') ? sp.pe! : '';
   const pl = PLATFORMS.includes(sp.pl || '') ? sp.pl! : '';
-  const rm = sp.rm || '', adm = sp.adm || '', dv = sp.dv || '';
+  const rmSel = splitMulti(sp.rm).map(r => r.toLowerCase()), rm = rmSel.length ? 'y' : '';
+  const adm = sp.adm || '', dv = sp.dv || '';
   // Date range (either end optional), kept inside this month.
   const isoOk = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '');
   const df = isoOk(sp.df), dt = isoOk(sp.dt);
@@ -204,7 +205,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   if (st) shown = shown.filter(s => s.status === st);
   if (pe) shown = shown.filter(s => s.period === pe);
   if (pl) shown = shown.filter(s => s.platform === pl);
-  if (rm) shown = shown.filter(s => rm === '-' ? !s.room : String(s.room).toLowerCase() === rm.toLowerCase());
+  if (rmSel.length) shown = shown.filter(s => s.room ? rmSel.includes(String(s.room).toLowerCase()) : rmSel.includes('-'));
   if (df) shown = shown.filter(s => String(s.date).slice(0, 10) >= df);
   if (dt) shown = shown.filter(s => String(s.date).slice(0, 10) <= dt);
   if (tsSel.length) shown = shown.filter(s => tsSel.includes(startOf(s)));
@@ -440,11 +441,8 @@ export default async function RunPage({ params, searchParams }: { params: Promis
             <option value="">All platforms</option>
             {PLATFORMS.map(p => <option key={p} value={p}>{p}</option>)}
           </select>
-          <select name="rm" defaultValue={rm} aria-label="Filter by room">
-            <option value="">All rooms</option>
-            {[...new Set([...rooms.map(r => String(r.name)), ...streams.map(x => String(x.room)).filter(Boolean)])].map(r => <option key={r} value={r}>{r}</option>)}
-            <option value="-">No room</option>
-          </select>
+          <MultiFilter name="rm" label="Filter by room" allLabel="All rooms" noun="rooms" value={splitMulti(sp.rm)}
+            options={[...[...new Set([...rooms.map(r => String(r.name)), ...streams.map(x => String(x.room)).filter(Boolean)])].map(r => ({ value: r, label: r })), { value: '-', label: 'No room' }]} />
           <select name="st" defaultValue={st} aria-label="Filter by status">
             <option value="">All statuses</option><option value="tentative">Tentative</option><option value="confirmed">Confirmed</option><option value="cancelled">Cancelled</option>
           </select>
