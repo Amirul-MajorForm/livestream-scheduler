@@ -24,6 +24,8 @@ export interface AStream {
   paid: boolean;
   mega: boolean;          // tagged Mega
   campaign: Campaign | null; // which sale it belongs to (Mega streams only)
+  rateLabel: string;      // rate version used for the talent fee (e.g. 2026_Rates_V2)
+  feeKnown: boolean;      // a talent fee could be worked out (a rate, or one recorded by the sheet)
 }
 
 export type CampaignType = 'dd' | 'mm' | 'pd';
@@ -87,6 +89,8 @@ function toStream(m: MonthRow, r: SaleRow, entered: boolean): AStream {
     paid: PAID.test(r.pay_status),
     mega: r.period.toUpperCase() === 'MEGA',
     campaign: r.period.toUpperCase() === 'MEGA' ? campaignOf(r.date) : null,
+    rateLabel: r.result.rate?.label || (r as { rate_label?: string }).rate_label || '',
+    feeKnown: r.result.fee != null,
   };
 }
 

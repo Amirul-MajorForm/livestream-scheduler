@@ -58,7 +58,13 @@ export function pickRatesTab(names: string[]): string | null {
  * one row per brand / version / period / tier, with what the talent is paid) and "Version" (which
  * version applies from when). Versions that don't appear in the Version tab come in switched off.
  */
-export async function readRatesWorkbook(buf: ArrayBuffer, appBrands: string[] = []): Promise<RatesImport & { tab: string }> {
+/**
+ * mode 'talent' (default): what hosts are paid (Talent Base / Talent Comms), from the Master Availability Sheet.
+ * mode 'client': what clients are charged (Total Base / Total Comms), from the revenue sheet; its
+ * Exception rows hold the TikTok % under Total Base and the Shopee % under Total Comms. No Version tab needed.
+ */
+export async function readRatesWorkbook(buf: ArrayBuffer, appBrands: string[] = [], mode: 'talent' | 'client' = 'talent'): Promise<RatesImport & { tab: string }> {
+  const client = mode === 'client';
   // Store rates under the app's own brand names ("Shiseido Professional" -> "Shiseido") so streams match.
   const { matchBrand } = await import('./preplannedFile');
   const brandList = appBrands.map(name => ({ name }));
@@ -72,9 +78,9 @@ export async function readRatesWorkbook(buf: ArrayBuffer, appBrands: string[] = 
   await wb.xlsx.load(buf);
   const tab = pickRatesTab(wb.worksheets.map(w => w.name));
   const refWs = tab ? wb.worksheets.find(w => w.name === tab) : undefined;
-  if (!refWs) throw new Error('No talent rates tab found (named like "150726_Reference"). Download the whole Master Availability Sheet as Excel (.xlsx) and upload that.');
+  if (!refWs) throw new Error(client ? 'No rates tab found (named like "150726_Reference"). Download the whole revenue sheet as Excel (.xlsx) and upload that.' : 'No talent rates tab found (named like "150726_Reference"). Download the whole Master Availability Sheet as Excel (.xlsx) and upload that.');
   const verWs = wb.worksheets.find(w => w.name.trim().toLowerCase() === 'version');
-  if (!verWs) throw new Error('This file has no "Version" tab, which says from when each rate version applies. Upload the whole Master Availability Sheet.');
+  if (!verWs && !client) throw new Error('This file has no "Version" tab, which says from when each rate version applies. Upload the whole Master Availability Sheet.');
 
   const dates = new Map<string, { from: string | null; to: string | null }>();
   if (verWs) {
@@ -96,18 +102,18 @@ export async function readRatesWorkbook(buf: ArrayBuffer, appBrands: string[] = 
     const brand = str(r['brand']), label = str(r['version']);
     if (!brand || !label) continue;
     // Talent Base and Talent Comms are what the host is paid (no agency share to take off).
-    const total = num(r['talent comms']), base = num(r['talent base']);
     const platform = str(r['platform']).toLowerCase();
     const split = platform === 'exception';
-    const tt = num(r['tiktok comms']), sp = num(r['shopee comms']);
+    const total = num(r[client ? 'total comms' : 'talent comms']), base = num(r[client ? 'total base' : 'talent base']);
+    const tt = client ? (split ? base : null) : num(r['tiktok comms']), sp = client ? (split ? total : null) : num(r['shopee comms']);
     if (split ? tt == null && sp == null : total == null && base == null) {
-      skipped.push(`${brand} ${label}: no usable numbers (${str(r['talent comms']) || 'blank'})`);
+      skipped.push(`${brand} ${label}: no usable numbers (${str(r[client ? 'total comms' : 'talent comms']) || 'blank'})`);
       continue;
     }
     const periodRaw = str(r['period']).toLowerCase();
     const tier = str(r['tier']);
     const d = dates.get(brand.toLowerCase() + '|' + label);
-    if (!d) inactive.add(`${appName(brand)} ${label}`);
+    if (!d && !client) inactive.add(`${appName(brand)} ${label}`);
     // The sheet says single (either platform), dual (both at once) or exception (any): one row per platform here.
     const types: NewRate['stream_type'][] = platform === 'dual' ? ['dual'] : platform === 'tiktok' ? ['tiktok'] : platform === 'shopee' ? ['shopee']
       : platform === 'single' ? ['tiktok', 'shopee'] : ['tiktok', 'shopee', 'dual'];
@@ -120,14 +126,14 @@ export async function readRatesWorkbook(buf: ArrayBuffer, appBrands: string[] = 
       tier: tier && tier.toUpperCase() !== 'NA' ? tier : '',
       gmv_min: num(r['lower gmv / hour']),
       gmv_max: num(r['upper gmv / hour']),
-      base_per_hour: base ?? 0,
-      total_comms: total ?? 0,
+      base_per_hour: split ? 0 : base ?? 0,
+      total_comms: split ? 0 : total ?? 0,
       tiktok_comms: tt ?? 0,
       shopee_comms: sp ?? 0,
       agency_comms: 0, // the tab already holds the talent's share
       valid_from: d?.from ?? null,
       valid_to: d?.to ?? null,
-      active: !!d,
+      active: client || !!d,
       notes: '',
     });
   }

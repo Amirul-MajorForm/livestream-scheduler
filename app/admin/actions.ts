@@ -1461,3 +1461,28 @@ export async function autoAssignDevices(runId: number, mode: 'fill' | 'all', app
   revalidatePath(`/admin/runs/${runId}`);
   return { ok: true as const, confirmed, count, warnings: res.warnings, applied: true };
 }
+
+/** Revenue & profit: import what clients are charged from the revenue sheet's dated Reference tab. Revenue viewers only. */
+export async function importClientRates(f: FormData) {
+  const { requireRevenueViewer } = await import('@/lib/revenueAccess');
+  const user = await requireRevenueViewer();
+  const file = f.get('file');
+  if (!(file instanceof File) || !file.size) back('/admin/revenue', 'Choose the revenue sheet (.xlsx) to import', 'bad');
+  const { readRatesWorkbook } = await import('@/lib/rates');
+  const brands = (await query('SELECT name FROM brands')).map(b => String(b.name));
+  let r: Awaited<ReturnType<typeof readRatesWorkbook>>;
+  try { r = await readRatesWorkbook(await (file as File).arrayBuffer(), brands, 'client'); }
+  catch (e) { back('/admin/revenue', (e as Error).message, 'bad'); }
+  if (!r!.rates.length) back('/admin/revenue', `No client rates found in ${r!.tab}`, 'bad');
+  const { tx } = await import('@/lib/db');
+  await tx(async c => {
+    await c.query('DELETE FROM client_rates');
+    for (const x of r!.rates) {
+      await c.query(`INSERT INTO client_rates (brand, label, account, period, stream_type, method, tier, gmv_min, gmv_max, base_per_hour, total_comms, tiktok_comms, shopee_comms)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+        [x.brand, x.label, x.account, x.period, x.stream_type, x.method, x.tier, x.gmv_min, x.gmv_max, x.base_per_hour, x.total_comms, x.tiktok_comms, x.shopee_comms]);
+    }
+  });
+  await logActivity('/admin/revenue', `Imported client rates from ${r!.tab}`, user.email);
+  back('/admin/revenue', `Imported ${r!.rates.length} client rate rows from ${r!.tab}` + (r!.skipped.length ? `; skipped ${r!.skipped.length} with no numbers` : ''));
+}
