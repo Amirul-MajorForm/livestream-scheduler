@@ -42,11 +42,23 @@ function sheetRows(ws: ExcelJS.Worksheet) {
 export interface RatesImport { rates: NewRate[]; skipped: string[]; inactive: string[]; renamed: string[] }
 
 /**
- * Reads the Master Availability Sheet's rate tabs: "Reference" (one row per brand / version /
- * period / tier) and "Version" (which version applies from when). Versions that don't appear in
- * the Version tab (e.g. 2025 rates, one-off campaigns) come in switched off.
+ * Picks the tab with talent rates: one named like "150726_Reference" (date ddmmyy, then _Reference)
+ * with Talent Base / Talent Comms columns. The newest date wins. The older "Reference" tab holds
+ * the full rates before the agency share, so it's no longer used.
  */
-export async function readRatesWorkbook(buf: ArrayBuffer, appBrands: string[] = []): Promise<RatesImport> {
+export function pickRatesTab(names: string[]): string | null {
+  const dated = names.map(n => ({ n, m: n.trim().match(/^(\d{2})(\d{2})(\d{2})[ _-]*reference$/i) }))
+    .filter(x => x.m).map(x => ({ n: x.n, key: `${x.m![3]}${x.m![2]}${x.m![1]}` }))
+    .sort((a, b) => b.key.localeCompare(a.key));
+  return dated[0]?.n ?? null;
+}
+
+/**
+ * Reads the Master Availability Sheet's rate tabs: the talent rates tab (e.g. "150726_Reference":
+ * one row per brand / version / period / tier, with what the talent is paid) and "Version" (which
+ * version applies from when). Versions that don't appear in the Version tab come in switched off.
+ */
+export async function readRatesWorkbook(buf: ArrayBuffer, appBrands: string[] = []): Promise<RatesImport & { tab: string }> {
   // Store rates under the app's own brand names ("Shiseido Professional" -> "Shiseido") so streams match.
   const { matchBrand } = await import('./preplannedFile');
   const brandList = appBrands.map(name => ({ name }));
@@ -58,10 +70,11 @@ export async function readRatesWorkbook(buf: ArrayBuffer, appBrands: string[] = 
   };
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf);
-  const refWs = wb.worksheets.find(w => w.name.trim().toLowerCase() === 'reference');
-  if (!refWs) throw new Error('No "Reference" tab found. Download the whole Master Availability Sheet as Excel (.xlsx) and upload that.');
+  const tab = pickRatesTab(wb.worksheets.map(w => w.name));
+  const refWs = tab ? wb.worksheets.find(w => w.name === tab) : undefined;
+  if (!refWs) throw new Error('No talent rates tab found (named like "150726_Reference"). Download the whole Master Availability Sheet as Excel (.xlsx) and upload that.');
   const verWs = wb.worksheets.find(w => w.name.trim().toLowerCase() === 'version');
-  if (!verWs) throw new Error('This file has no "Version" tab, which says from when each rate version applies. Upload the Master Availability Sheet (it has both the Reference and Version tabs).');
+  if (!verWs) throw new Error('This file has no "Version" tab, which says from when each rate version applies. Upload the whole Master Availability Sheet.');
 
   const dates = new Map<string, { from: string | null; to: string | null }>();
   if (verWs) {
@@ -82,12 +95,13 @@ export async function readRatesWorkbook(buf: ArrayBuffer, appBrands: string[] = 
   for (const r of sheetRows(refWs)) {
     const brand = str(r['brand']), label = str(r['version']);
     if (!brand || !label) continue;
-    const total = num(r['total comms']), base = num(r['talent base']);
+    // Talent Base and Talent Comms are what the host is paid (no agency share to take off).
+    const total = num(r['talent comms']), base = num(r['talent base']);
     const platform = str(r['platform']).toLowerCase();
     const split = platform === 'exception';
     const tt = num(r['tiktok comms']), sp = num(r['shopee comms']);
     if (split ? tt == null && sp == null : total == null && base == null) {
-      skipped.push(`${brand} ${label}: no usable numbers (${str(r['total comms']) || 'blank'})`);
+      skipped.push(`${brand} ${label}: no usable numbers (${str(r['talent comms']) || 'blank'})`);
       continue;
     }
     const periodRaw = str(r['period']).toLowerCase();
@@ -110,20 +124,21 @@ export async function readRatesWorkbook(buf: ArrayBuffer, appBrands: string[] = 
       total_comms: total ?? 0,
       tiktok_comms: tt ?? 0,
       shopee_comms: sp ?? 0,
-      agency_comms: 0, // talent fees have no agency share taken off (the sheet's Agency Comms column is ignored)
+      agency_comms: 0, // the tab already holds the talent's share
       valid_from: d?.from ?? null,
       valid_to: d?.to ?? null,
       active: !!d,
       notes: '',
     });
   }
-  return { rates, skipped, inactive: [...inactive], renamed: [...renamed] };
+  return { rates, skipped, inactive: [...inactive], renamed: [...renamed], tab: refWs.name };
 }
 
 export async function insertRates(rates: NewRate[], replace: boolean) {
   const { tx } = await import('./db');
   await tx(async c => {
-    if (replace) await c.query('DELETE FROM rate_cards');
+    // Replace only the brands this import has rates for; other brands (e.g. creator accounts with no talent rates in the sheet) keep theirs.
+    if (replace) await c.query('DELETE FROM rate_cards WHERE lower(brand) = ANY($1::text[])', [[...new Set(rates.map(r => r.brand.toLowerCase()))]]);
     for (const r of rates) {
       await c.query(`INSERT INTO rate_cards (brand, label, account, period, stream_type, method, tier, gmv_min, gmv_max, base_per_hour,
           total_comms, tiktok_comms, shopee_comms, agency_comms, valid_from, valid_to, active, notes)
@@ -132,4 +147,32 @@ export async function insertRates(rates: NewRate[], replace: boolean) {
           r.total_comms, r.tiktok_comms, r.shopee_comms, r.agency_comms, r.valid_from, r.valid_to, r.active, r.notes]);
     }
   });
+}
+
+/** One rate's identity, to line up the current rates with an import. */
+const rateKey = (r: NewRate) => [r.brand.toLowerCase(), r.label, r.period, r.stream_type, r.tier, r.gmv_min ?? ''].join('|');
+const pct = (x: number) => `${+(Number(x) * 100).toFixed(2)}%`;
+const money = (x: number) => `$${+Number(x).toFixed(2)}`;
+export function describeRate(r: NewRate) {
+  const amt = r.method === 'split' ? `TikTok ${pct(r.tiktok_comms)}, Shopee ${pct(r.shopee_comms)}` : `${money(r.base_per_hour)}/h + ${pct(r.total_comms)}`;
+  return amt + (r.active ? '' : ' (off)');
+}
+export const rateName = (r: NewRate) =>
+  `${r.brand} ${r.label} ${r.period} ${r.stream_type === 'dual' ? 'Both' : r.stream_type === 'tiktok' ? 'TikTok' : r.stream_type === 'shopee' ? 'Shopee' : 'Any'}${r.tier ? ' ' + r.tier : ''}`;
+
+/** What replacing the current rates with an import would change, in words. */
+export function diffRates(current: NewRate[], incoming: NewRate[]) {
+  const cur = new Map(current.map(r => [rateKey(r), r]));
+  const inc = new Map(incoming.map(r => [rateKey(r), r]));
+  const changed: string[] = [], added: string[] = [], dropped: string[] = [];
+  for (const [k, r] of inc) {
+    const c = cur.get(k);
+    if (!c) { added.push(`${rateName(r)}: ${describeRate(r)}`); continue; }
+    const same = Number(c.base_per_hour) === Number(r.base_per_hour) && Number(c.total_comms) === Number(r.total_comms)
+      && Number(c.tiktok_comms) === Number(r.tiktok_comms) && Number(c.shopee_comms) === Number(r.shopee_comms) && !!c.active === !!r.active;
+    if (!same) changed.push(`${rateName(r)}: ${describeRate(c)} \u2192 ${describeRate(r)}`);
+  }
+  const brands = new Set(incoming.map(r => r.brand.toLowerCase()));
+  for (const [k, c] of cur) if (!inc.has(k) && brands.has(c.brand.toLowerCase())) dropped.push(`${rateName(c)}: ${describeRate(c)}`);
+  return { changed, added, dropped, same: incoming.length - changed.length - added.length };
 }

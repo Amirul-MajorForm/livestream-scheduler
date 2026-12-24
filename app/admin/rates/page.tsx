@@ -5,7 +5,8 @@ import Flash from '@/components/Flash';
 import FeeCalculator from '@/components/FeeCalculator';
 import RatesTable from '@/components/RatesTable';
 import { loadBrandColors } from '@/lib/brandPalette';
-import { addRate, updateRate, duplicateRate, removeRate, importRates } from '../actions';
+import { addRate, updateRate, duplicateRate, removeRate } from '../actions';
+import RatesImportForm from '@/components/RatesImportForm';
 
 const PERIODS = ['BAU', 'Mega', 'All'];
 const TYPES: [string, string][] = [['tiktok', 'TikTok'], ['shopee', 'Shopee'], ['dual', 'Both']];
@@ -94,20 +95,7 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
           <p className="small muted" style={{ marginBottom: 0 }}>Tip: to change a brand&rsquo;s rates from a date, use <em>Copy</em> on its current rows, give the copies the new version name, amounts and &ldquo;valid from&rdquo;, and set &ldquo;valid to&rdquo; on the old rows.</p>
         </form>
 
-        <form action={importRates} className="card">
-          <h2 style={{ marginTop: 0 }}>Import from the Master Availability Sheet</h2>
-          <p className="small muted">
-            In Google Sheets: <em>File &rarr; Download &rarr; Microsoft Excel (.xlsx)</em>, then upload it here. The app reads the <strong>Reference</strong> tab (the rates) and the <strong>Version</strong> tab (from when each version applies).
-            Versions not listed in the Version tab (e.g. 2025 rates) come in switched off.
-          </p>
-          <input type="file" name="file" accept=".xlsx" required />
-          <div className="form-row" style={{ marginTop: 10 }}>
-            <label className="field">Existing rates
-              <select name="mode" defaultValue="replace"><option value="replace">Replace all existing rates</option><option value="add">Keep them and add these</option></select>
-            </label>
-            <div><button className="primary" type="submit">Import rates</button></div>
-          </div>
-        </form>
+        <RatesImportForm />
       </div>
       <p className="small muted">Sales are entered per month: open a month from <Link href="/admin/months">Months</Link> and choose <em>Sales &amp; earnings</em>.</p>
     </>

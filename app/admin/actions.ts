@@ -1120,12 +1120,28 @@ export async function importRates(f: FormData) {
   let res: Awaited<ReturnType<typeof readRatesWorkbook>>;
   const brands = (await query('SELECT name FROM brands')).map(b => b.name as string);
   try { res = await readRatesWorkbook(await file.arrayBuffer(), brands); } catch (e) { back('/admin/rates', (e as Error).message, 'bad'); }
-  if (!res.rates.length) back('/admin/rates', 'No rates found in the Reference tab', 'bad');
+  if (!res.rates.length) back('/admin/rates', `No rates found in the ${res.tab} tab`, 'bad');
   await insertRates(res.rates, s(f, 'mode') === 'replace');
-  back('/admin/rates', `Imported ${res.rates.length} rate rows` +
+  back('/admin/rates', `Imported ${res.rates.length} rate rows from ${res.tab}` +
     (res.renamed.length ? `. Matched to your brand names: ${res.renamed.join(', ')}` : '') +
     (res.inactive.length ? `. Switched off because they aren't in the Version tab: ${res.inactive.join(', ')}` : '') +
     (res.skipped.length ? `. Skipped ${res.skipped.length} rows with no amounts (${res.skipped.join('; ')})` : ''));
+}
+
+/** Reads an uploaded sheet and says what importing its rates would change, without saving anything. */
+export async function previewRatesImport(f: FormData) {
+  await requireAdmin();
+  const file = f.get('file');
+  if (!(file instanceof File) || !file.size) return { ok: false as const, error: 'Choose the .xlsx file first.' };
+  const { readRatesWorkbook, loadRates, diffRates } = await import('@/lib/rates');
+  const brands = (await query('SELECT name FROM brands')).map(b => b.name as string);
+  try {
+    const res = await readRatesWorkbook(await file.arrayBuffer(), brands);
+    const d = diffRates(await loadRates(), res.rates);
+    return { ok: true as const, tab: res.tab, rows: res.rates.length, ...d, skipped: res.skipped, inactive: res.inactive };
+  } catch (e) {
+    return { ok: false as const, error: (e as Error).message };
+  }
 }
 
 /* ---------------- Sales ---------------- */
