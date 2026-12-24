@@ -1237,3 +1237,11 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .hp-brand.on { background: var(--bc); color: #fff; border-color: var(--bc); }
 .hp-controls .hp-brands { flex-basis: 100%; padding: 0; }
 .hp-rows > .hp-row + .hp-row { border-top: 1px solid var(--border); padding-top: 4px; }
+.rule-steps { margin: 0 0 14px; padding-left: 20px; line-height: 1.55; }
+.rule-steps li { margin-bottom: 3px; }
+.dev-rules td { vertical-align: middle; }
+.dev-rules select { max-width: 220px; }
+#devices h3 { font-size: 14px; margin: 14px 0 4px; }
+.assign-results { max-height: 260px; overflow: auto; margin: 8px 0 0; padding-left: 18px; }
+.assign-modal { background: rgba(15, 23, 42, .45); }
+.assign-box label.inline { display: flex; gap: 8px; margin: 4px 0; }

@@ -7,7 +7,9 @@ import { ORIGINAL_RULES } from '@/lib/scheduler';
 import { fmtDateTime } from '@/lib/format';
 import Flash from '@/components/Flash';
 import ConfirmButton from '@/components/ConfirmButton';
-import { saveRulesAction, addBrandPair, removeBrandPair, savePlannerNotes, savePlanningDoc } from '../actions';
+import { saveRulesAction, addBrandPair, removeBrandPair, savePlannerNotes, savePlanningDoc, saveDeviceRules } from '../actions';
+import DeviceRulesEditor from '@/components/DeviceRulesEditor';
+import { loadDeviceRules } from '@/lib/deviceRules';
 import PlanningDoc from '@/components/PlanningDoc';
 import { generatePlanningDoc } from '@/lib/planningDoc';
 
@@ -20,13 +22,15 @@ const LATE = {
 
 export default async function RulesPage({ searchParams }: { searchParams: Promise<{ ok?: string; bad?: string }> }) {
   const sp = await searchParams;
-  const [rules, notes, brands, rooms, saved, doc] = await Promise.all([
+  const [rules, notes, brands, rooms, saved, doc, dev, hostRows] = await Promise.all([
     getRules(),
     getSetting<string>('planner_notes', ''),
     query('SELECT name FROM brands ORDER BY name'),
     query('SELECT name, status FROM rooms ORDER BY sort_order, id'),
     getSetting('planning_rules', null),
     getSetting<string | null>('planning_doc', null),
+    loadDeviceRules(),
+    query('SELECT name FROM hosts WHERE active ORDER BY name'),
   ]);
   let script = '';
   try { script = readFileSync(join(process.cwd(), 'docs', 'apps-script-v7.js'), 'utf8'); } catch { /* not deployed */ }
@@ -106,6 +110,22 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
           </form>
         </div>
       </div>
+
+      <section className="card" id="devices">
+        <h2 style={{ marginTop: 0 }}>Phones, laptops &amp; rooms</h2>
+        <p className="small muted" style={{ marginTop: 0 }}>Used by <strong>Assign phones &amp; rooms</strong> on a schedule, which fills these in for every confirmed stream. How it decides:</p>
+        <ol className="small rule-steps">
+          <li><strong>One phone per platform.</strong> TikTok or Shopee gets one phone; TikTok &amp; Shopee gets two.</li>
+          <li><strong>Home phone first.</strong> A stream gets a free phone set up for its brand. Phones marked <em>only these brands</em> (e.g. the OATSIDE phone) are never lent out.</li>
+          <li><strong>Shopee stays fluid.</strong> Shopee can go on any phone marked <em>Any Shopee</em>. A Shopee account can only be logged in once, so brands on a shared login (Sebamed, Shiseido, Schwarzkopf, Lycocelle) are flagged if two are live together, and a stream right after another on the same login keeps that phone.</li>
+          <li><strong>TikTok gets its paired laptop.</strong> OBS / TikTok LIVE Studio runs on the laptop paired with the phone, so a phone whose laptop is free is preferred. Every stream gets one laptop: its phone&rsquo;s pair, else a spare (e.g. Chromebook), else any free laptop not needed by another phone at that time.</li>
+          <li><strong>Rooms</strong> follow the room order, within the rooms the host may use and the brand rules below; the most restricted streams on a day are placed first.</li>
+          <li><strong>Nothing is double-booked.</strong> A phone, laptop or room is only used once at any time, including by streams the button doesn&rsquo;t change. Anything it can&rsquo;t place is listed for you to sort out.</li>
+        </ol>
+        <DeviceRulesEditor initial={dev.rules} phones={dev.phones} laptops={dev.laptops} brands={dev.brands} rooms={dev.rooms.filter(r => r.status !== 'unavailable').map(r => r.name)}
+          hosts={hostRows.map(h => String(h.name))} action={saveDeviceRules} custom={dev.custom}
+          note={dev.updatedAt ? fmtDateTime(dev.updatedAt) + (dev.updatedBy ? ' by ' + dev.updatedBy : '') : null} />
+      </section>
 
       <PlanningDoc
         text={doc.value ?? generatePlanningDoc(rules, rooms as { name: string; status: string }[])}

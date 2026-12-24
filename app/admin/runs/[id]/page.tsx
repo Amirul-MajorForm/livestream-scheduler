@@ -1,3 +1,5 @@
+import { splitDevices } from '@/lib/autoAssign';
+import AutoAssignButton from '@/components/AutoAssignButton';
 import Link from 'next/link';
 import { Fragment } from 'react';
 import { notFound } from 'next/navigation';
@@ -86,7 +88,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   const devFor = (x: any) => devicesOf.get(streamKey(x)) || { phone: '', computer: '' };
   const deviceOptions = (kind: 'phone' | 'computer', cur: string) =>
     [...new Set([...deviceList.filter(d => d.kind === kind).map(d => String(d.name)), ...(cur ? [cur] : [])])].map(d => ({ value: d, label: d }));
-  const allDevices = [...new Set([...deviceList.map(d => String(d.name)), ...deviceRows.flatMap(d => [d.phone, d.computer]).filter(Boolean)])].sort((a, b) => a.localeCompare(b));
+  const allDevices = [...new Set([...deviceList.map(d => String(d.name)), ...deviceRows.flatMap(d => [d.phone, d.computer]).flatMap(splitDevices)])].sort((a, b) => a.localeCompare(b));
   const brandEdge = await loadBrandColors(streams.map(x => x.brand as string));
   const calColors = Object.fromEntries(Object.entries(brandEdge).map(([b, e]) => [b, tint(e)]));
   const adminOf = new Map(adminRows.map(a => [a.stream_key as string, a.admin as string]));
@@ -209,7 +211,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   if (teSel.length) shown = shown.filter(s => teSel.includes(endOf(s)));
   if (hrSel.length) shown = shown.filter(s => hrSel.includes(hoursOf(s)));
   if (adm) shown = shown.filter(s => adm === '-' ? !adminFor(s) : adminsFor(s).some(a => a.toLowerCase() === adm.toLowerCase()));
-  if (dv) shown = shown.filter(s => { const d = devFor(s); return dv === '-' ? !d.phone || !d.computer : [d.phone, d.computer].some(x => x.toLowerCase() === dv.toLowerCase()); });
+  if (dv) shown = shown.filter(s => { const d = devFor(s); return dv === '-' ? !d.phone || !d.computer : [d.phone, d.computer].flatMap(splitDevices).some(x => x.toLowerCase() === dv.toLowerCase()); });
   const filtered = !!(hostFilter || show || sp.brand || st || pe || pl || rm || adm || dv || df || dt || tsSel.length || teSel.length || hrSel.length);
   // Same phone or computer on two streams at overlapping times on the same day.
   const deviceClash = new Map<number, { kind: 'phone' | 'computer'; name: string; others: string[] }[]>();
@@ -217,11 +219,11 @@ export default async function RunPage({ params, searchParams }: { params: Promis
     const live = streams.filter(x => x.status !== 'cancelled');
     for (const kind of ['phone', 'computer'] as const) {
       for (const a of live) {
-        const name = devFor(a)[kind];
-        if (!name) continue;
-        const others = live.filter(b => b.id !== a.id && String(b.date).slice(0, 10) === String(a.date).slice(0, 10)
-          && devFor(b)[kind].toLowerCase() === name.toLowerCase() && b.start_min < a.end_min && a.start_min < b.end_min);
-        if (others.length) deviceClash.set(a.id, [...(deviceClash.get(a.id) || []), { kind, name, others: others.map(b => `${b.brand} ${fmtRange(b.start_min, b.end_min)}`) }]);
+        for (const name of splitDevices(devFor(a)[kind])) {
+          const others = live.filter(b => b.id !== a.id && String(b.date).slice(0, 10) === String(a.date).slice(0, 10)
+            && splitDevices(devFor(b)[kind]).some(x => x.toLowerCase() === name.toLowerCase()) && b.start_min < a.end_min && a.start_min < b.end_min);
+          if (others.length) deviceClash.set(a.id, [...(deviceClash.get(a.id) || []), { kind, name, others: others.map(b => `${b.brand} ${fmtRange(b.start_min, b.end_min)}`) }]);
+        }
       }
     }
   }
@@ -295,6 +297,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
               </ConfirmButton>
             </form>
           )}
+          <AutoAssignButton runId={run.id} confirmed={confirmedCount} />
           <Link className="btn" href={`${base}/client${sp.brand ? "?brand=" + encodeURIComponent(sp.brand) : ""}`} title="A clean picture of the schedule to send to a client (PNG)">Client view (image)</Link>
           <a className="btn" href={`${base}/export`}>Export CSV</a>
           <form action={duplicateRun}><input type="hidden" name="runId" value={run.id} /><button type="submit">Duplicate</button></form>

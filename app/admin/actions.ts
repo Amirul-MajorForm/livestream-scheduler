@@ -402,12 +402,15 @@ async function setStreamDevice(runId: number, id: number, kind: 'phone' | 'compu
   const user = await requireAdmin();
   const row = await streamRow(Number(id), Number(runId));
   if (!row) return { ok: false, error: 'That stream is no longer in this version. Reload the page.' };
-  let name = String(value ?? '').trim();
-  if (name) {
-    const d = await one('SELECT name FROM devices WHERE kind = $1 AND lower(name) = lower($2)', [kind, name]);
-    if (!d) return { ok: false, error: `Unknown ${kind}. Add it under Brands, rooms & team first.` };
-    name = d.name;
+  // A TikTok & Shopee stream can hold two phones, saved as "Phone 1, Phone 2".
+  const parts = String(value ?? '').split(',').map(x => x.trim()).filter(Boolean);
+  const names: string[] = [];
+  for (const part of parts) {
+    const d = await one('SELECT name FROM devices WHERE kind = $1 AND lower(name) = lower($2)', [kind, part]);
+    if (!d) return { ok: false, error: `Unknown ${kind} "${part}". Add it under Brands, rooms & team first.` };
+    names.push(d.name);
   }
+  const name = names.join(', ');
   const prev = await setDevice(row.month_id, streamKey(row), kind, name, user.email);
   if (prev !== name) {
     const label = kind === 'phone' ? 'Phone' : 'Computer';
@@ -1321,4 +1324,82 @@ export async function moveStream(runId: number, id: number, date: string, startM
   }
   revalidatePath(`/admin/runs/${runId}`);
   return { ok: true, message: `Moved ${before.brand} to ${fmtDate(date)} ${fmtRange(start, end)}, ${room}.${note}` };
+}
+
+/* ---------------- Phones, laptops & rooms: rules and auto-assign ---------------- */
+
+/** Saves the phone, laptop and room rules from the Planning rules page (sent as JSON). */
+export async function saveDeviceRules(f: FormData) {
+  const user = await requireAdmin();
+  const { saveSetting } = await import('@/lib/settings');
+  if (s(f, 'reset') === '1') {
+    await query(`DELETE FROM settings WHERE key = 'device_rules'`);
+    back('/admin/rules#devices', 'Phone, laptop & room rules reset to the defaults');
+  }
+  let v: any;
+  try { v = JSON.parse(String(f.get('rules') ?? '')); } catch { back('/admin/rules#devices', 'Couldn’t read the rules. Reload and try again.', 'bad'); }
+  const str = (x: unknown) => String(x ?? '').trim().slice(0, 80);
+  const list = (x: unknown) => (Array.isArray(x) ? x : []).map(str).filter(Boolean);
+  const rules = {
+    phones: (Array.isArray(v.phones) ? v.phones : []).map((p: any) => ({ phone: str(p.phone), laptop: str(p.laptop), brands: list(p.brands), only: !!p.only, shopee: !!p.shopee })).filter((p: any) => p.phone),
+    spareLaptops: list(v.spareLaptops),
+    shopeeGroups: (Array.isArray(v.shopeeGroups) ? v.shopeeGroups : []).map(list).filter((g: string[]) => g.length > 1),
+    roomRules: (Array.isArray(v.roomRules) ? v.roomRules : []).map((r: any) => ({ brand: str(r.brand), platform: ['tiktok', 'shopee'].includes(r.platform) ? r.platform : '', rooms: list(r.rooms), prefer: str(r.prefer) }))
+      .filter((r: any) => r.brand && (r.rooms.length || r.prefer)),
+    hostRooms: (Array.isArray(v.hostRooms) ? v.hostRooms : []).map((h: any) => ({ host: str(h.host), room: str(h.room) })).filter((h: any) => h.host && h.room),
+  };
+  await saveSetting('device_rules', rules, user.id);
+  back('/admin/rules#devices', 'Phone, laptop & room rules saved');
+}
+
+/**
+ * The "Assign phones & rooms" button on a schedule: fills in (or redoes) phones, laptops and rooms
+ * for every confirmed stream, following the rules on the Planning rules page.
+ */
+export async function autoAssignDevices(runId: number, mode: 'fill' | 'all', apply: boolean) {
+  const user = await requireAdmin();
+  const run = await one('SELECT id, month_id FROM schedule_runs WHERE id = $1', [runId]);
+  if (!run) return { ok: false as const, error: 'That schedule version no longer exists.' };
+  const { loadDeviceRules } = await import('@/lib/deviceRules');
+  const { autoAssign } = await import('@/lib/autoAssign');
+  const { ROOM_EDIT_FROM } = await import('@/lib/rooms');
+  const cfg = await loadDeviceRules();
+  const [rows, devs, hosts] = await Promise.all([
+    query(`SELECT * FROM scheduled_streams WHERE run_id = $1 AND status <> 'cancelled'`, [runId]),
+    query('SELECT stream_key, phone, computer FROM stream_devices WHERE month_id = $1', [run.month_id]),
+    query('SELECT id, allowed_rooms FROM hosts'),
+  ]);
+  const devOf = new Map(devs.map(d => [d.stream_key as string, d]));
+  const streams = rows.map(r => {
+    const d = devOf.get(streamKey(r));
+    const date = String(r.date).slice(0, 10);
+    return { id: r.id, date, start_min: r.start_min, end_min: r.end_min, brand: r.brand, platform: r.platform, host_name: r.host_name || '',
+      host_id: r.host_id, room: r.room || '', phone: d?.phone || '', computer: d?.computer || '',
+      target: r.status === 'confirmed', roomEditable: date >= ROOM_EDIT_FROM };
+  });
+  const hostRooms = new Map(hosts.filter(h => h.allowed_rooms?.length).map(h => [Number(h.id), (h.allowed_rooms as string[]).map(x => x.toLowerCase())]));
+  const res = autoAssign({ streams, rules: cfg.rules, phones: cfg.phones, laptops: cfg.laptops, rooms: cfg.rooms, hostRooms, mode });
+  const confirmed = streams.filter(x => x.target).length;
+  const count = { phone: 0, computer: 0, room: 0 };
+  for (const c of res.changes) for (const k of ['phone', 'computer', 'room'] as const) if (c[k] !== undefined) count[k]++;
+  if (!apply) return { ok: true as const, confirmed, count, warnings: res.warnings, applied: false };
+  const byId = new Map(rows.map(r => [r.id, r]));
+  for (const c of res.changes) {
+    const r: Record<string, any> = { ...byId.get(c.id)!, month_id: run.month_id };
+    const key = streamKey(r);
+    const what: string[] = [];
+    for (const kind of ['phone', 'computer'] as const) {
+      if (c[kind] === undefined) continue;
+      const prev = await setDevice(run.month_id, key, kind, c[kind]!, user.email);
+      if (prev !== c[kind]) what.push(`${kind} ${prev || 'none'} → ${c[kind] || 'none'}`);
+    }
+    if (c.room !== undefined) {
+      await query('UPDATE scheduled_streams SET room = $3, edited = TRUE WHERE id = $1 AND run_id = $2', [c.id, runId, c.room]);
+      what.push(`room ${r.room || 'none'} → ${c.room || 'none'}`);
+    }
+    if (what.length) await logStream(run.month_id, key, runId, 'Edited', what.join(', ') + ' (auto-assign)', user.email);
+  }
+  await logActivity(`/admin/runs/${runId}`, `Auto-assigned ${count.phone} phone, ${count.computer} laptop and ${count.room} room settings across ${confirmed} confirmed streams`, user.email);
+  revalidatePath(`/admin/runs/${runId}`);
+  return { ok: true as const, confirmed, count, warnings: res.warnings, applied: true };
 }
