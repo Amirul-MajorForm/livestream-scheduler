@@ -127,7 +127,7 @@ export async function inviteStatus(monthId: number) {
  * With onlyKeys, sends just the new and changed invites for those streams (no cancellations).
  */
 export async function sendInvites(monthId: number, onlyKeys?: Set<string>, cancelOnly = false,
-  pick?: { create: Set<string>; update: Set<string>; cancel: Set<string> }) {
+  pick?: { create: Set<string>; update: Set<string>; cancel: Set<string>; resend?: Set<string> }) {
   const { plan } = await previewInvites(monthId);
   // Only the invites ticked in the recipients list.
   if (pick) {
@@ -141,7 +141,7 @@ export async function sendInvites(monthId: number, onlyKeys?: Set<string>, cance
     plan.update = plan.update.filter(w => onlyKeys.has(w.key));
     plan.cancel = [];
   }
-  const done = { created: 0, updated: 0, cancelled: 0 }, errors: string[] = [];
+  const done = { created: 0, updated: 0, cancelled: 0, resent: 0 }, errors: string[] = [];
   const cal = calendarId();
   const calOf = new Map((await query('SELECT stream_key, calendar_id FROM calendar_invites WHERE month_id = $1', [monthId]))
     .map(r => [r.stream_key as string, (r.calendar_id as string) || 'primary']));
@@ -179,6 +179,31 @@ export async function sendInvites(monthId: number, onlyKeys?: Set<string>, cance
       await query('DELETE FROM calendar_invites WHERE month_id = $1 AND stream_key = $2', [monthId, c.key]);
       done.cancelled++;
     } catch (e) { errors.push(`${c.key}: ${(e as Error).message}`); }
+  }
+  // Force send: invites already sent and up to date, emailed to their hosts again (e.g. one that bounced).
+  if (pick?.resend?.size) {
+    const want = new Map((await wanted(monthId)).list.map(w => [w.key, w]));
+    const have = new Map((await query('SELECT stream_key, event_id FROM calendar_invites WHERE month_id = $1', [monthId])).map(r => [r.stream_key as string, r.event_id as string]));
+    for (const key of pick.resend) {
+      const w = want.get(key);
+      if (!w) continue;
+      try {
+        let id = have.get(key) || '';
+        try {
+          if (!id) throw Object.assign(new Error('not sent'), { status: 404 });
+          const from = calOf.get(key) || 'primary';
+          if (from !== cal) await gcal.move(id, from, cal);
+          await gcal.patch(id, w.body, true, cal);
+        } catch (e) {
+          if (![404, 410].includes((e as { status?: number }).status || 0)) throw e;
+          id = (await gcal.insert(w.body)).id;
+        }
+        await query(`INSERT INTO calendar_invites (month_id, stream_key, date, event_id, attendees, sig, calendar_id) VALUES ($1,$2,$3,$4,$5,$6,$7)
+          ON CONFLICT (month_id, stream_key) DO UPDATE SET event_id = EXCLUDED.event_id, date = EXCLUDED.date, attendees = EXCLUDED.attendees, sig = EXCLUDED.sig, calendar_id = EXCLUDED.calendar_id, updated_at = now()`,
+          [monthId, key, w.date, id, w.attendees, w.sig, cal]);
+        done.resent++;
+      } catch (e) { errors.push(`${key}: ${(e as Error).message}`); }
+    }
   }
   return { ...done, errors };
 }

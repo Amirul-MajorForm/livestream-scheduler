@@ -21,8 +21,11 @@ export default function InvitePicker({ rows, monthId, returnTo, people }: { rows
   const sendable = shown.filter(r => r.action !== 'sent');
   const idOf = (r: PickRow) => r.action + r.key;
   const [picked, setPicked] = useState<Set<string>>(() => new Set(allSendable.map(idOf)));
-  const toSend = sendable.filter(r => picked.has(idOf(r))).map(idOf);
-  const all = sendable.length > 0 && toSend.length === sendable.length;
+  const resendId = (r: PickRow) => 'resend' + r.key;
+  // Rows already sent can be force-sent again (e.g. after a bounce); never ticked by default.
+  const toResend = shown.filter(r => r.action === 'sent' && picked.has(resendId(r))).map(resendId);
+  const toSend = [...sendable.filter(r => picked.has(idOf(r))).map(idOf), ...toResend];
+  const all = sendable.length > 0 && !toResend.length && toSend.length === sendable.length;
   const toggle = (id: string) => setPicked(p => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   // Quick picks change only the rows on screen.
   const setShown = (want: (r: PickRow) => boolean) => setPicked(p => {
@@ -39,9 +42,9 @@ export default function InvitePicker({ rows, monthId, returnTo, people }: { rows
     <form action={sendCalendarInvites} className="inv-pick">
       <input type="hidden" name="monthId" value={monthId} />
       <input type="hidden" name="returnTo" value={returnTo} />
-      {allSendable.length > 0 && <input type="hidden" name="picked" value="1" />}
+      {(allSendable.length > 0 || toResend.length > 0) && <input type="hidden" name="picked" value="1" />}
       {toSend.map(id => <input key={id} type="hidden" name="pick" value={id} />)}
-      {allSendable.length > 0 && (
+      {(allSendable.length > 0 || toResend.length > 0) && (
         <button type="submit" className="primary inv-send" disabled={!toSend.length}>
           {all && !filtering ? `Send invites (${toSend.length})` : `Send selected (${toSend.length})`}
         </button>
@@ -66,6 +69,7 @@ export default function InvitePicker({ rows, monthId, returnTo, people }: { rows
             {has('cancel') && <button type="button" className="link" onClick={() => pickAction(['cancel'])}>Cancellations only</button>}
           </div>
         )}
+        {rows.some(r => r.action === 'sent') && <p className="small muted" style={{ margin: '6px 0 0' }}>To force send an invite that was already sent (e.g. it bounced), tick its box: the host is emailed the invite again.</p>}
         <div className="table-wrap">
           <table className="compact">
             <thead><tr>
@@ -77,10 +81,15 @@ export default function InvitePicker({ rows, monthId, returnTo, people }: { rows
                 const id = idOf(r);
                 return (
                   <tr key={id} className={r.action !== 'sent' && !picked.has(id) ? 'inv-off' : ''}>
-                    <td>{r.action !== 'sent' && <input type="checkbox" checked={picked.has(id)} onChange={() => toggle(id)} aria-label={`Send ${r.when} ${r.brand}`} />}</td>
+                    <td>{r.action !== 'sent'
+                      ? <input type="checkbox" checked={picked.has(id)} onChange={() => toggle(id)} aria-label={`Send ${r.when} ${r.brand}`} />
+                      : <input type="checkbox" className="inv-resend" checked={picked.has(resendId(r))} onChange={() => toggle(resendId(r))}
+                          title="Force send: email this invite to the host again" aria-label={`Resend ${r.when} ${r.brand}`} />}</td>
                     <td className="nw">{r.when} &middot; {r.brand} &middot; <span className="muted">{r.platform}</span></td>
                     <td>{r.people.map(p => <div key={p.email}><strong>{p.name}</strong> <span className="muted small">{p.email}</span></div>)}</td>
-                    <td className="nw"><span className={'inv-act ' + r.action}>{ACTION[r.action]}</span></td>
+                    <td className="nw">{r.action === 'sent' && picked.has(resendId(r))
+                      ? <span className="inv-act update">Resend (emailed again)</span>
+                      : <span className={'inv-act ' + r.action}>{ACTION[r.action]}</span>}</td>
                   </tr>
                 );
               })}

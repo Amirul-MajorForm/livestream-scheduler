@@ -1253,3 +1253,5 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .inv-preview tr.inv-off td { opacity: .45; }
 .inv-filters { gap: 8px; margin: 8px 0 0; flex-wrap: wrap; }
 .inv-filters, .inv-quick { display: flex; align-items: center; }
+.inv-resend { opacity: .5; }
+.inv-resend:checked, .inv-resend:hover { opacity: 1; }

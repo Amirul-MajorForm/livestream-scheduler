@@ -1244,18 +1244,18 @@ export async function sendCalendarInvites(f: FormData) {
   const { sendInvites } = await import('@/lib/hostInvites');
   let r: Awaited<ReturnType<typeof sendInvites>>;
   // From the recipients list: only the ticked invites ("new|key", "update|key", "quiet|key", "cancel|key").
-  let pick: { create: Set<string>; update: Set<string>; cancel: Set<string> } | undefined;
+  let pick: { create: Set<string>; update: Set<string>; cancel: Set<string>; resend: Set<string> } | undefined;
   if (s(f, 'picked') === '1') {
-    pick = { create: new Set(), update: new Set(), cancel: new Set() };
+    pick = { create: new Set(), update: new Set(), cancel: new Set(), resend: new Set() };
     for (const v of f.getAll('pick').map(String)) {
-      const m = /^(new|update|quiet|cancel)(.+)$/.exec(v);
+      const m = /^(new|update|quiet|cancel|resend)(.+)$/.exec(v);
       if (!m) continue;
-      (m[1] === 'new' ? pick.create : m[1] === 'cancel' ? pick.cancel : pick.update).add(m[2]);
+      (m[1] === 'new' ? pick.create : m[1] === 'cancel' ? pick.cancel : m[1] === 'resend' ? pick.resend : pick.update).add(m[2]);
     }
-    if (!pick.create.size && !pick.update.size && !pick.cancel.size) back(to, 'Tick at least one invite to send', 'bad');
+    if (!pick.create.size && !pick.update.size && !pick.cancel.size && !pick.resend.size) back(to, 'Tick at least one invite to send', 'bad');
   }
   try { r = await sendInvites(Number(monthId), undefined, false, pick); } catch (e) { back(to, (e as Error).message, 'bad'); }
-  const msg = [r!.created && `${r!.created} invite${r!.created === 1 ? '' : 's'} sent`, r!.updated && `${r!.updated} updated`, r!.cancelled && `${r!.cancelled} cancelled`]
+  const msg = [r!.created && `${r!.created} invite${r!.created === 1 ? '' : 's'} sent`, r!.updated && `${r!.updated} updated`, r!.cancelled && `${r!.cancelled} cancelled`, r!.resent && `${r!.resent} resent`]
     .filter(Boolean).join(', ') || 'Nothing to send';
   if (r!.errors.length) back(to, `${msg}. ${r!.errors.length} failed (press Send again to retry): ${r!.errors[0]}`, 'bad');
   back(to, `Calendar invites: ${msg}`);
