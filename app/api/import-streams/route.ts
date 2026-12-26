@@ -6,7 +6,6 @@ import { ensureMonth, monthLabel, type MonthRow } from '@/lib/data';
 import { readStreamFileYears, type SheetStream } from '@/lib/streamImport';
 import { streamKey } from '@/lib/streamLog';
 import { logActivity } from '@/lib/activity';
-const c_log = (email: string, detail: string) => logActivity('/admin/import', detail, email);
 
 export const maxDuration = 120;
 
@@ -29,7 +28,7 @@ export async function POST(req: Request) {
   const year: number | 'all' = yearRaw === 'all' ? 'all' : Number(yearRaw);
   if (!(file instanceof File) || !file.size) return NextResponse.json({ error: 'Choose the .xlsx file' }, { status: 400 });
   if (file.size > 25 * 1024 * 1024) return NextResponse.json({ error: 'That file is too large (25 MB max)' }, { status: 400 });
-  if (!['preview', 'import', 'fees'].includes(mode) || (year !== 'all' && !(year >= 2020 && year <= 2100))) return NextResponse.json({ error: 'Bad request' }, { status: 400 });
+  if (!['preview', 'import', 'sales'].includes(mode) || (year !== 'all' && !(year >= 2020 && year <= 2100))) return NextResponse.json({ error: 'Bad request' }, { status: 400 });
 
   const [hosts, brands, months] = await Promise.all([
     query<{ id: number; name: string }>('SELECT id, name FROM hosts'),
@@ -78,29 +77,69 @@ export async function POST(req: Request) {
     return NextResponse.json({ sheet: parsed.sheet, months: summary, cancelled, problems, unknownHosts: parsed.unknownHosts, unknownBrands: parsed.unknownBrands });
   }
 
-  // Talent fees only: put each imported stream's fee back to exactly what the sheet records
-  // (earlier imports added an agency share on top). Schedules and other sales are left alone.
-  if (mode === 'fees') {
-    const monthId = new Map(months.map(m => [`${m.year}-${m.month}`, m.id as number]));
-    let updated = 0, unchanged = 0, notFound = 0, before = 0, after = 0;
-    await tx(async c => {
+  // Sales only: match each sheet row to a stream already in the app's published schedule (same date, start,
+  // brand and platform; the host breaks ties) and update its GMV, payment status, rate version, tier and talent
+  // fee. The schedule itself isn't touched. Rows with no GMV yet are skipped, so they never wipe sales.
+  if (mode === 'sales') {
+    const apply = form?.get('apply') === '1';
+    const num = (v: unknown) => (v == null ? null : Math.round(Number(v) * 100) / 100);
+    const same = (a: unknown, b: number | null) => num(a) === (b == null ? null : Math.round(b * 100) / 100);
+    const res = { updated: 0, added: 0, unchanged: 0, blank: 0, notInSchedule: [] as string[], changes: [] as string[] };
+    const work = async (c: { query: (q: string, a?: unknown[]) => Promise<{ rows: any[] }> }) => {
       for (const [key, list] of byMonth) {
-        const id = monthId.get(key);
-        if (id == null) { notFound += list.filter(s => s.fee != null).length; continue; }
+        const [y, mo] = key.split('-').map(Number);
+        const m = months.find(x => x.year === y && x.month === mo);
+        const sched = m?.published_run_id ? (await c.query(`SELECT date::text AS date, start_min, end_min, brand, platform, host_name, period
+          FROM scheduled_streams WHERE run_id = $1 AND status <> 'cancelled'`, [m.published_run_id])).rows : [];
+        const sales = m ? (await c.query('SELECT * FROM stream_sales WHERE month_id = $1', [m.id])).rows : [];
+        const saleBy = new Map(sales.map(x => [[String(x.date instanceof Date ? x.date.toISOString().slice(0, 10) : x.date), x.start_min, x.brand, x.platform, x.host_name].join('|'), x]));
+        const usedSched = new Set<number>();
         for (const s of list) {
-          if (s.fee == null) continue;
-          const r = (await c.query(`UPDATE stream_sales x SET recorded_fee = $7 FROM (SELECT id, recorded_fee AS old FROM stream_sales
-              WHERE month_id = $1 AND date = $2 AND start_min = $3 AND brand = $4 AND platform = $5 AND host_name = $6 AND source = 'sheet' AND recorded_fee IS NOT NULL) o
-            WHERE x.id = o.id RETURNING o.old`, [id, s.date, s.start_min, s.brand, s.platform, s.host_name, s.fee])).rows;
-          if (!r.length) { notFound++; continue; }
-          before += Number(r[0].old); after += s.fee;
-          if (Math.abs(Number(r[0].old) - s.fee) > 0.005) updated++; else unchanged++;
+          if (s.tiktok_gmv == null && s.shopee_gmv == null) { res.blank++; continue; } // no sales yet (future streams show a base-only fee)
+          const label = `${s.date} ${String(Math.floor(s.start_min / 60)).padStart(2, '0')}:${String(s.start_min % 60).padStart(2, '0')} ${s.brand} ${s.platform}${s.host_name ? ' (' + s.host_name + ')' : ''}`;
+          const cands = sched.map((st, i) => ({ st, i })).filter(({ st, i }) => !usedSched.has(i) && st.date === s.date && st.start_min === s.start_min
+            && st.brand.toLowerCase() === s.brand.toLowerCase() && st.platform.toLowerCase() === s.platform.toLowerCase());
+          const hit = cands.find(({ st }) => (st.host_name || '') === s.host_name) ?? cands[0];
+          if (!m || !hit) { res.notInSchedule.push(`Row ${s.row}: ${label}`); continue; }
+          usedSched.add(hit.i);
+          const st = hit.st;
+          const k = [st.date, st.start_min, st.brand, st.platform, st.host_name || ''].join('|');
+          const old = saleBy.get(k);
+          const feeBlank = s.fee == null && (s.tiktok_gmv != null || s.shopee_gmv != null);
+          const next = {
+            tiktok: s.tiktok_gmv, shopee: s.shopee_gmv,
+            pay: s.pay_status || old?.pay_status || '', label: s.rate_label || old?.rate_label || '', tier: s.tier || old?.tier || '', fee: s.fee,
+          };
+          const changed = !old || !same(old.tiktok_gmv, next.tiktok) || !same(old.shopee_gmv, next.shopee) || !same(old.recorded_fee, next.fee)
+            || old.pay_status !== next.pay || old.rate_label !== next.label || old.tier !== next.tier;
+          if (!changed) { res.unchanged++; continue; }
+          if (old) res.updated++; else res.added++;
+          if (res.changes.length < 200) {
+            const gmv = (t: number | null, p: number | null) => (t == null && p == null ? '-' : '$' + ((t ?? 0) + (p ?? 0)).toLocaleString('en-SG', { maximumFractionDigits: 2 }));
+            res.changes.push(`${label}: GMV ${old ? gmv(num(old.tiktok_gmv), num(old.shopee_gmv)) : '-'} → ${gmv(next.tiktok, next.shopee)}`
+              + (old && !same(old.recorded_fee, next.fee) ? `, fee ${old.recorded_fee == null ? 'worked out' : '$' + num(old.recorded_fee)} → ${next.fee == null ? 'worked out' : '$' + next.fee}` : '')
+              + (old && old.pay_status !== next.pay ? `, ${old.pay_status || 'no status'} → ${next.pay}` : ''));
+          }
+          if (!apply) continue;
+          await c.query(`INSERT INTO stream_sales (month_id, date, start_min, brand, platform, host_name, end_min, period, tiktok_gmv, shopee_gmv,
+              pay_status, notes, updated_by, rate_label, tier, recorded_fee, fee_blank, source)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'sheet')
+            ON CONFLICT (month_id, date, start_min, brand, platform, host_name) DO UPDATE SET
+              tiktok_gmv = EXCLUDED.tiktok_gmv, shopee_gmv = EXCLUDED.shopee_gmv, pay_status = EXCLUDED.pay_status,
+              notes = CASE WHEN EXCLUDED.notes <> '' THEN EXCLUDED.notes ELSE stream_sales.notes END,
+              updated_by = EXCLUDED.updated_by, updated_at = now(), rate_label = EXCLUDED.rate_label, tier = EXCLUDED.tier,
+              recorded_fee = EXCLUDED.recorded_fee, fee_blank = EXCLUDED.fee_blank, source = 'sheet'`,
+            [m.id, st.date, st.start_min, st.brand, st.platform, st.host_name || '', st.end_min, st.period, next.tiktok, next.shopee,
+              next.pay, s.notes, user.id, next.label, next.tier, next.fee, feeBlank]);
         }
       }
-    });
-    await c_log(user.email, `Updated ${updated} talent fees from ${file.name}`);
-    revalidatePath('/admin');
-    return NextResponse.json({ fees: { updated, unchanged, notFound, before: Math.round(before * 100) / 100, after: Math.round(after * 100) / 100 } });
+    };
+    if (apply) await tx(work as never); else await work({ query: async (q, a) => ({ rows: await query(q, a as never[]) }) });
+    if (apply && res.updated + res.added) {
+      await logActivity('/admin/import', `Updated sales for ${res.updated + res.added} streams from ${file.name}`, user.email);
+      revalidatePath('/admin');
+    }
+    return NextResponse.json({ sales: { ...res, applied: apply } });
   }
 
   const chosen = String(form?.get('months') || '').split(',').filter(k => byMonth.has(k));

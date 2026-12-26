@@ -11,6 +11,7 @@ interface Preview {
   sheet: string; months: MonthSummary[]; cancelled: number;
   problems: { row: number; reason: string }[]; unknownHosts: string[]; unknownBrands: string[];
 }
+interface SalesResult { updated: number; added: number; unchanged: number; blank: number; notInSchedule: string[]; changes: string[]; applied: boolean }
 interface Done { label: string; streams: number; sales: number; runId: number; monthId: number }
 
 /** Upload the Revenue / Master sheet, check what's in it month by month, then import the ticked months. */
@@ -18,24 +19,25 @@ export default function StreamImport() {
   const [file, setFile] = useState<File | null>(null);
   const [year, setYear] = useState('all');
   const thisYear = new Date().getFullYear();
-  const [busy, setBusy] = useState<'' | 'preview' | 'import' | 'fees'>('');
-  const [fees, setFees] = useState<{ updated: number; unchanged: number; notFound: number; before: number; after: number } | null>(null);
+  const [busy, setBusy] = useState<'' | 'preview' | 'import' | 'sales' | 'salesApply'>('');
+  const [sales, setSales] = useState<SalesResult | null>(null);
   const [error, setError] = useState('');
   const [preview, setPreview] = useState<Preview | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [done, setDone] = useState<Done[] | null>(null);
 
-  async function send(mode: 'preview' | 'import' | 'fees') {
+  async function send(mode: 'preview' | 'import' | 'sales' | 'salesApply') {
     if (!file) { setError('Choose the .xlsx file first'); return; }
-    setBusy(mode); setError(''); setFees(null);
+    setBusy(mode); setError(''); if (mode !== 'salesApply') setSales(null);
     const fd = new FormData();
-    fd.set('file', file); fd.set('year', year); fd.set('mode', mode);
+    fd.set('file', file); fd.set('year', year); fd.set('mode', mode === 'salesApply' ? 'sales' : mode);
+    if (mode === 'salesApply') fd.set('apply', '1');
     if (mode === 'import') fd.set('months', [...picked].join(','));
     try {
       const res = await fetch('/api/import-streams', { method: 'POST', body: fd });
       const data = await res.json().catch(() => ({ error: 'The server didn’t answer properly. Try again.' }));
       if (!res.ok || data.error) { setError(data.error || 'Import failed'); return; }
-      if (mode === 'fees') { setFees(data.fees); return; }
+      if (data.sales) { setSales(data.sales); setPreview(null); setDone(null); return; }
       if (mode === 'preview') {
         setPreview(data); setDone(null);
         // Ticked to start with: months that have begun and aren't published in the app yet.
@@ -58,22 +60,38 @@ export default function StreamImport() {
         Earlier versions of a month are kept, so you can switch back by publishing one of them. Importing a month again replaces the sales that came from the sheet; streams that haven&rsquo;t happened yet come in without sales.
       </p>
       <div className="form-row">
-        <label className="field">File<input type="file" accept=".xlsx" onChange={e => { setFile(e.target.files?.[0] || null); setPreview(null); setDone(null); }} /></label>
+        <label className="field">File<input type="file" accept=".xlsx" onChange={e => { setFile(e.target.files?.[0] || null); setPreview(null); setDone(null); setSales(null); }} /></label>
         <label className="field" style={{ flex: '0 0 190px' }}>Year
-          <select value={year} onChange={e => { setYear(e.target.value); setPreview(null); setDone(null); }}>
+          <select value={year} onChange={e => { setYear(e.target.value); setPreview(null); setDone(null); setSales(null); }}>
             <option value="all">All years in the file</option>
             {[thisYear + 1, thisYear, thisYear - 1, thisYear - 2].map(y => <option key={y} value={y}>{y}</option>)}
           </select>
         </label>
         <div style={{ flex: '0 0 auto' }}><button type="button" className="primary" disabled={!file || !!busy} onClick={() => send('preview')}>{busy === 'preview' ? 'Reading…' : 'Check file'}</button></div>
-        <div style={{ flex: '0 0 auto' }}><button type="button" disabled={!file || !!busy} onClick={() => send('fees')}
-          title="Sets each imported stream's talent fee to exactly what the sheet records. Schedules and other sales aren't touched.">{busy === 'fees' ? 'Updating…' : 'Update talent fees only'}</button></div>
+        <div style={{ flex: '0 0 auto' }}><button type="button" disabled={!file || !!busy} onClick={() => send('sales')}
+          title="Updates GMV, payment status and talent fees on streams already in the schedule. The schedule itself isn't changed.">{busy === 'sales' ? 'Reading…' : 'Update sales only'}</button></div>
       </div>
-      {fees && (
-        <div className="notice ok slim" style={{ marginTop: 12 }}>
-          Talent fees updated to match the sheet: {fees.updated} changed, {fees.unchanged} already right
-          {fees.notFound ? `, ${fees.notFound} not found in the app (not imported, or edited since)` : ''}.
-          Total for these streams: {money(fees.before)} &rarr; {money(fees.after)}.
+      {sales && (
+        <div className="notice slim" style={{ marginTop: 12 }}>
+          {sales.applied
+            ? <strong>Sales updated: {sales.updated} changed, {sales.added} added.</strong>
+            : <strong>{sales.updated + sales.added ? `${sales.updated + sales.added} stream${sales.updated + sales.added === 1 ? '' : 's'} will be updated` : 'Nothing to update'}: {sales.updated} changed, {sales.added} getting sales for the first time.</strong>}
+          {' '}{sales.unchanged} already match{sales.blank ? `, ${sales.blank} rows have no sales yet (left alone)` : ''}.
+          {sales.notInSchedule.length > 0 && <> {sales.notInSchedule.length} row{sales.notInSchedule.length === 1 ? ' isn’t' : 's aren’t'} in the app&rsquo;s schedule, so {sales.notInSchedule.length === 1 ? 'it was' : 'they were'} skipped (add the stream to the schedule, or use Import below).</>}
+          {sales.changes.length > 0 && (
+            <details style={{ marginTop: 8 }}><summary>{sales.applied ? 'What changed' : 'What will change'}{sales.updated + sales.added > sales.changes.length ? ` (first ${sales.changes.length})` : ''}</summary>
+              <ul className="small">{sales.changes.map(c => <li key={c}>{c}</li>)}</ul></details>
+          )}
+          {sales.notInSchedule.length > 0 && (
+            <details style={{ marginTop: 4 }}><summary>Rows not in the schedule</summary>
+              <ul className="small">{sales.notInSchedule.slice(0, 200).map(c => <li key={c}>{c}</li>)}</ul></details>
+          )}
+          {!sales.applied && sales.updated + sales.added > 0 && (
+            <div className="row-actions" style={{ marginTop: 8 }}>
+              <button type="button" className="primary" disabled={!!busy} onClick={() => send('salesApply')}>
+                {busy === 'salesApply' ? 'Updating…' : `Update ${sales.updated + sales.added} stream${sales.updated + sales.added === 1 ? '' : 's'}`}</button>
+            </div>
+          )}
         </div>
       )}
       {error && <div className="notice bad slim" style={{ marginTop: 12 }}>{error}</div>}
