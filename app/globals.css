@@ -1291,10 +1291,16 @@ tr.focus-row td { background: var(--accent-light) !important; box-shadow: inset 
 .icon-del:hover { text-decoration: underline; }
 .calc-tip { cursor: help; border-bottom: 1px dotted var(--text-muted); }
 /* Host: My rates */
-.rate-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; margin-bottom: 14px; }
-.rate-cards .card { margin: 0; }
-.rate-card-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-@media (max-width: 560px) { .rate-cards { grid-template-columns: 1fr; } }
+.rate-cards { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.rate-cards .card { margin: 0; padding: 12px 16px; }
+.rate-card-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; cursor: pointer; list-style: none; }
+.rate-card-head::-webkit-details-marker { display: none; }
+.rate-card-head .rc-caret { width: 7px; height: 7px; border-right: 1.5px solid var(--text-muted); border-bottom: 1.5px solid var(--text-muted); transform: rotate(-45deg); transition: transform .15s; }
+.rate-card[open] > .rate-card-head .rc-caret { transform: rotate(45deg); }
+.rate-card[open] > .rate-card-head { margin-bottom: 8px; }
+.rate-card table { width: 100%; }
+.rate-card th, .rate-card td { padding: 4px 10px; }
+.rate-card td.nw, .rate-card td:last-child { white-space: nowrap; }
 
 /* Sidebar sections */
 .sb-group { display: flex; flex-direction: column; gap: 1px; margin-top: 6px; }
@@ -1307,3 +1313,4 @@ tr.focus-row td { background: var(--accent-light) !important; box-shadow: inset 
 .sb-group-btn.open .sb-caret { transform: rotate(45deg); }
 .sb-item.sub { padding-left: 16px; }
 .sb-bottom { flex-shrink: 0; }
+.confidential-note { margin: 0 0 12px; padding: 10px 14px; border-radius: var(--r-card, 10px); background: var(--warn-bg, #fff6e0); border: 1px solid var(--warn, #e0a100); color: var(--text); font-size: 13.5px; }

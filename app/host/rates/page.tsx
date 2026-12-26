@@ -62,18 +62,22 @@ export default async function HostRates() {
           <p className="muted" style={{ margin: 0 }}>What you&rsquo;re paid per livestream for each brand you stream for. Hover over your earnings on any stream to see how its fee was worked out.</p>
         </div>
       </div>
+      <div className="confidential-note" role="note">
+        <strong>Confidential.</strong> These rates are for you only. Please don&rsquo;t share them with anyone outside MajorForm, or with other MajorForm hosts.
+      </div>
       {!brands.length && <div className="card"><p style={{ margin: 0 }} className="muted">No brands yet: your rates show here once you&rsquo;re on a published schedule.</p></div>}
       <div className="rate-cards">
         {cards.map(c => (
-          <div key={c.brand} className="card rate-card">
-            <div className="rate-card-head">
+          <details key={c.brand} className="card rate-card" open>
+            <summary className="rate-card-head">
+              <span className="rc-caret" aria-hidden="true" />
               <BrandPill brand={c.brand} color={colors[c.brand]} />
               {c.rates.length > 0 && <span className="small muted">
                 {[...new Set(c.rates.map(r => r.label))].join(', ')}
                 {c.rates[0].valid_from || c.rates[0].valid_to ? ` · ${c.rates[0].valid_from ? fmtDate(c.rates[0].valid_from) : ''} to ${c.rates[0].valid_to ? fmtDate(c.rates[0].valid_to) : 'no end date'}` : ''}
                 {!c.current && ' (latest rates)'}
               </span>}
-            </div>
+            </summary>
             {c.rates.length ? (
               <table className="compact">
                 <thead><tr><th>Period</th><th>Platform</th>{c.rates.some(r => r.tier) && <th>Tier</th>}<th>You earn</th></tr></thead>
@@ -89,7 +93,7 @@ export default async function HostRates() {
                 </tbody>
               </table>
             ) : <p className="small muted" style={{ margin: 0 }}>No rate set up yet. Ask the team if you&rsquo;re unsure what you&rsquo;re paid for {c.brand}.</p>}
-          </div>
+          </details>
         ))}
       </div>
       {brands.length > 0 && (
