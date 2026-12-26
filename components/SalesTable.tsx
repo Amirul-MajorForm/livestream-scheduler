@@ -53,7 +53,9 @@ export interface SalesFilter { host: string; brand: string; period: string; plat
 /** URL query keys for the filters, so a save brings you back to the same view. */
 export const FILTER_KEYS: Record<keyof SalesFilter, string> = { host: 'sh', brand: 'sb', period: 'pp', platform: 'pf', from: 'df', to: 'dt', pay: 'ps' };
 
-export default function SalesTable({ rows, monthId, returnTo, action, colors, initial }: {
+export default function SalesTable({ rows, monthId, returnTo, action, colors, initial, focusId }: {
+  /** A stream to highlight and scroll to (linked from Host payments). */
+  focusId?: number;
   rows: SalesRowIn[];
   monthId: number;
   returnTo: string;
@@ -63,6 +65,9 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
 }) {
   const [vals, setVals] = useState<Record<number, Vals>>(() => Object.fromEntries(rows.map(r => [r.id, { tt: r.tt, sp: r.sp, pay: r.pay, notes: r.notes, fx: r.fx, fxn: r.fxNote }])));
   const [editFee, setEditFee] = useState<number | null>(null);
+  useEffect(() => {
+    if (focusId) document.querySelector(`tr[data-row="${focusId}"]`)?.scrollIntoView({ block: 'center' });
+  }, [focusId]);
   const [dirty, setDirty] = useState(false);
   const set = (id: number, k: keyof Vals, v: string) => { setVals(p => ({ ...p, [id]: { ...p[id], [k]: v } })); setDirty(true); };
 
@@ -275,7 +280,7 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
                   : `${money(rate.base_per_hour)}/h × ${res!.hours} h + ${pctLabel(rate.total_comms)} of GMV`,
               ].join('\n') : 'No rate:\n' + (r.noRate || 'No payment rate matches this brand, period, platform and date.');
               return (
-                <tr key={r.id} hidden={hidden} className={(newDay ? 'day-start ' : '') + (bad ? 'up-bad' : '')}>
+                <tr key={r.id} hidden={hidden} data-row={r.id} className={(newDay ? 'day-start ' : '') + (bad ? 'up-bad' : '') + (r.id === focusId ? ' focus-row' : '')}>
                   <td className="cb">
                     <input type="checkbox" checked={sel.has(r.id)} aria-label={`Select ${r.brand} ${r.dateLabel}`}
                       onClick={e => tick(r.id, i, e.currentTarget.checked, e.shiftKey)} onChange={() => { /* handled on click, which knows about Shift */ }} />

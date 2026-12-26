@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, useState } from 'react';
+import Link from 'next/link';
 import { money } from '@/lib/earnings';
 import { fmtRange } from '@/lib/format';
 import BrandPill from './BrandPill';
@@ -9,12 +10,21 @@ import PlatformTag from './PlatformTag';
 export interface PTotals { streams: number; hours: number; gmv: number; fee: number; paid: number; due: number; awaiting: number }
 export interface PLine {
   dateLabel: string; start_min: number; end_min: number; platform: string; period: string; coHosts: string[];
+  href: string | null;
+  /** Sales left over from a stream that has since changed (time, platform, brand or host): may be counted twice. */
+  orphan: boolean;
   hours: number; gmv: number | null; fee: number | null; state: 'paid' | 'due' | 'awaiting' | 'nofee'; payStatus: string; exception: string | null;
 }
 export interface PHost { host: string; t: PTotals; lines: PLine[] }
 export interface PBrand { brand: string; color?: string; t: PTotals; hosts: PHost[] }
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
+type SortKey = 'name' | 'streams' | 'hours' | 'gmv' | 'fee' | 'paid' | 'due' | 'awaiting';
+const COLS: { k: SortKey; label: string; tip?: string }[] = [
+  { k: 'streams', label: 'Streams' }, { k: 'hours', label: 'Hours' }, { k: 'gmv', label: 'GMV' }, { k: 'fee', label: 'Talent fee' },
+  { k: 'paid', label: 'Paid' }, { k: 'due', label: 'Still to pay' },
+  { k: 'awaiting', label: 'Awaiting sales', tip: "Streams that have happened but have no sales entered yet, so their fee isn't worked out." },
+];
 const STATE_LABEL = { paid: 'Paid', due: 'To pay', awaiting: 'Sales not entered', nofee: 'No fee' } as const;
 const STATE_CLASS = { paid: 'ok', due: 'warn', awaiting: '', nofee: 'bad' } as const;
 
@@ -28,6 +38,22 @@ export default function PaymentsTable({ brands, monthId, returnTo, markPaid }: {
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toggle = (set: Set<string>, k: string, fn: (s: Set<string>) => void) => { const n = new Set(set); if (n.has(k)) n.delete(k); else n.add(k); fn(n); };
+  const [sort, setSort] = useState<{ k: SortKey; dir: 1 | -1 }>({ k: 'name', dir: 1 });
+  const sortBy = (k: SortKey) => setSort(p => p.k === k ? { k, dir: p.dir === 1 ? -1 : 1 } : { k, dir: k === 'name' ? 1 : -1 });
+  // Brands, the hosts under each, and a host's streams all follow the chosen column (names A to Z by default).
+  const cmp = <T,>(name: (x: T) => string, t: (x: T) => PTotals) => (a: T, b: T) =>
+    sort.k === 'name' ? sort.dir * name(a).localeCompare(name(b), undefined, { sensitivity: 'base' })
+      : sort.dir * (t(a)[sort.k] - t(b)[sort.k]) || name(a).localeCompare(name(b), undefined, { sensitivity: 'base' });
+  const lineVal = (l: PLine) => sort.k === 'gmv' ? l.gmv ?? -1 : sort.k === 'fee' || sort.k === 'paid' || sort.k === 'due' ? l.fee ?? -1 : sort.k === 'hours' ? l.hours : 0;
+  const sorted = [...brands].sort(cmp(b => b.brand, b => b.t)).map(b => ({
+    ...b, hosts: [...b.hosts].sort(cmp(h => h.host, h => h.t))
+      .map(h => ({ ...h, lines: sort.k === 'name' || sort.k === 'streams' || sort.k === 'awaiting' ? h.lines : [...h.lines].sort((x, y) => sort.dir * (lineVal(x) - lineVal(y))) })),
+  }));
+  const sortBtn = (k: SortKey, label: string) => (
+    <button type="button" className={'th-sort' + (sort.k === k ? ' on' : '')} onClick={() => sortBy(k)}>
+      {label}<span className="arrow">{sort.k === k ? (sort.dir === 1 ? ' ▲' : ' ▼') : ' ⇅'}</span>
+    </button>
+  );
   const allClosed = brands.length > 0 && brands.every(b => closed.has(b.brand));
 
   const nums = (t: PTotals) => <>
@@ -56,12 +82,15 @@ export default function PaymentsTable({ brands, monthId, returnTo, markPaid }: {
       <div className="table-wrap sticky-matrix pay-table">
         <table className="compact">
           <thead><tr>
-            <th>Brand / host</th><th className="num">Streams</th><th className="num">Hours</th><th className="num">GMV</th><th className="num">Talent fee</th>
-            <th className="num">Paid</th><th className="num">Still to pay</th>
-            <th className="num tip" data-tip="Streams that have happened but have no sales entered yet, so their fee isn't worked out.">Awaiting sales</th><th />
+            <th aria-sort={sort.k === 'name' ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>{sortBtn('name', 'Brand / host')}</th>
+            {COLS.map(c => (
+              <th key={c.k} className={'num' + (c.tip ? ' tip' : '')} data-tip={c.tip}
+                aria-sort={sort.k === c.k ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>{sortBtn(c.k, c.label)}</th>
+            ))}
+            <th />
           </tr></thead>
           <tbody>
-            {brands.map(b => {
+            {sorted.map(b => {
               const isClosed = closed.has(b.brand);
               return (
                 <Fragment key={b.brand}>
@@ -83,9 +112,12 @@ export default function PaymentsTable({ brands, monthId, returnTo, markPaid }: {
                         </tr>
                         {isOpen && h.lines.map((l, i) => (
                           <tr key={k + i} className="pay-line">
-                            <td style={{ paddingLeft: 56 }} className="nw">{l.dateLabel} <span className="muted">{fmtRange(l.start_min, l.end_min)}</span>
+                            <td style={{ paddingLeft: 56 }} className="nw">
+                              {l.href ? <Link href={l.href} className="pay-stream-link" title="Open this stream on the Sales tab">{l.dateLabel} <span className="muted">{fmtRange(l.start_min, l.end_min)}</span></Link>
+                                : <>{l.dateLabel} <span className="muted">{fmtRange(l.start_min, l.end_min)}</span></>}
                               {' '}<PlatformTag platform={l.platform} short />{l.period === 'MEGA' && <span className="badge mega">Mega</span>}
-                              {l.coHosts.length > 0 && <span className="small muted"> with {l.coHosts.join(', ')}</span>}</td>
+                              {l.coHosts.length > 0 && <span className="small muted"> with {l.coHosts.join(', ')}</span>}
+                              {l.orphan && <span className="badge bad tip" data-tip={'Not in the published schedule: these sales were entered before the stream was changed (time, platform, brand or host).\nIt may be counted twice. Click to review it on the Sales tab and remove it if it\'s a duplicate.'}> Not in schedule</span>}</td>
                             <td className="num">1</td>
                             <td className="num">{r1(l.hours)}</td>
                             <td className="num">{l.gmv == null ? '—' : money(l.gmv)}</td>

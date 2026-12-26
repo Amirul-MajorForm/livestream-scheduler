@@ -38,7 +38,7 @@ const TABS = [
 ] as const;
 const PLATFORMS = ['TikTok', 'Shopee', 'TikTok & Shopee'];
 
-type SP = { tab?: string; host?: string; sh?: string; sb?: string; pf?: string; pp?: string; df?: string; dt?: string; ps?: string; paste?: string; upload?: string; sort?: string; dir?: string; ok?: string; bad?: string; t?: string };
+type SP = { tab?: string; host?: string; sh?: string; sb?: string; pf?: string; pp?: string; df?: string; dt?: string; ps?: string; paste?: string; upload?: string; sort?: string; dir?: string; ok?: string; bad?: string; t?: string; fs?: string };
 
 export default async function MonthPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
   const { id } = await params;
@@ -700,7 +700,8 @@ async function SalesTab({ m, sp }: { m: MonthRow; sp: SP }) {
         </span>
       </div>
       <SalesTable
-        key={sp.t || 'sales'}
+        key={(sp.t || 'sales') + (sp.fs || '')}
+        focusId={sp.fs ? Number(sp.fs) : undefined}
         monthId={m.id} returnTo={returnTo} action={saveSales} colors={colors}
         initial={{ host: sp.sh || '', brand: sp.sb || '', period: sp.pp || '', platform: sp.pf || '', from: sp.df || '', to: sp.dt || '', pay: sp.ps || '' }}
         rows={rows.map(r => ({
@@ -721,7 +722,7 @@ async function SalesTab({ m, sp }: { m: MonthRow; sp: SP }) {
 
       {orphans.length > 0 && (
         <>
-          <h2>Sales for streams no longer in the published schedule</h2>
+          <h2 id="orphans">Sales for streams no longer in the published schedule</h2>
           <p className="small muted">These were entered for a stream that has since moved or been removed. They still count in the totals above; remove them if they&rsquo;re no longer right.</p>
           <div className="table-wrap">
             <table className="compact">

@@ -25,6 +25,7 @@ export interface PayLine {
   payStatus: string;
   exception: string | null;  // reason, when the fee was keyed in by hand
   rateLabel: string;
+  streamId: number | null;   // the published stream (null = sales left over from a stream since moved)
   /** The stream's own key fields, to update its payment status. */
   key: { date: string; start_min: number; brand: string; platform: string; host_name: string };
 }
@@ -63,6 +64,7 @@ export async function loadPayLines(m: MonthRow, today: string): Promise<PayLine[
       host: h, brand: r.brand, date: r.date, start_min: r.start_min, end_min: r.end_min, platform: r.platform, period: r.period,
       hours: ((r.end_min - r.start_min) / 60) * share, coHosts: list.filter(x => x !== h), gmv: gmv == null ? null : r2(gmv), fee, state,
       payStatus: r.pay_status, exception: r.result.exception ?? null, rateLabel: r.result.rate?.label || r.rate_label || '',
+      streamId: r.streamId,
       key: { date: r.date, start_min: r.start_min, brand: r.brand, platform: r.platform, host_name: r.host_name || '' },
     });
   }
