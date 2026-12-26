@@ -79,3 +79,13 @@ test('shared streams: host names split for per-host shares', () => {
   assert.deepEqual(splitHosts('Amanda Koh'), ['Amanda Koh']);
   assert.deepEqual(splitHosts(''), []);
 });
+
+test('Payment rates decide the fee only on dates they cover', async () => {
+  const { ratesCover } = await import('../lib/earnings');
+  const rates = [R({ label: 'V1', valid_from: '2026-07-15', valid_to: '2026-12-31' }), R({ label: 'Old', valid_from: null, valid_to: null })];
+  const s = { brand: R({}).brand, period: 'BAU', platform: 'TikTok' };
+  assert.equal(ratesCover(rates, { ...s, date: '2026-08-01' }, 'V1'), true);
+  assert.equal(ratesCover(rates, { ...s, date: '2026-03-01' }, 'V1'), false);   // before the rates start: the sheet's fee stands
+  assert.equal(ratesCover(rates, { ...s, date: '2026-03-01' }, 'Old'), false);  // undated old version doesn't count
+  assert.equal(ratesCover(rates, { ...s, brand: 'Nobody', date: '2026-08-01' }, ''), false);
+});

@@ -102,6 +102,18 @@ export function rateGroupWithLabel(rates: Rate[], s: Pick<SaleInput, 'date' | 'b
   return rateGroupFor(rates, s);
 }
 
+/**
+ * Whether Payment rates can work out this stream's fee: the brand has rates that had started by the
+ * stream's date, and one fits it. When they can, the fee always comes from the rates; a fee recorded
+ * from the sheet is only used for streams the rates don't cover (before they start, or no rate fits).
+ */
+export function ratesCover(rates: Rate[], s: Pick<SaleInput, 'date' | 'brand' | 'period' | 'platform'>, label: string): boolean {
+  const date = String(s.date).slice(0, 10);
+  const pool = (label && rates.some(r => r.label === label) ? rates.filter(r => r.label === label) : rates).map(r => ({ ...r, active: true }));
+  // A rate with no dates at all (an old version kept for reference) doesn't count as covering a date.
+  return rateGroupFor(pool.filter(r => r.valid_from || r.valid_to), { ...s, date }).length > 0;
+}
+
 /** Use the sheet's recorded fee (or its blank fee) in place of the calculated one (agency share follows the rate's %). */
 export function withRecordedFee(res: FeeResult, recordedFee: number | null, blank = false): FeeResult {
   if (blank) return { ...res, fee: null, agency: null, gross: null, recorded: true, reason: 'No fee in the sheet' };

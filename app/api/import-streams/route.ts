@@ -6,6 +6,8 @@ import { ensureMonth, monthLabel, type MonthRow } from '@/lib/data';
 import { readStreamFileYears, type SheetStream } from '@/lib/streamImport';
 import { streamKey } from '@/lib/streamLog';
 import { logActivity } from '@/lib/activity';
+import { loadRates } from '@/lib/rates';
+import { ratesCover } from '@/lib/earnings';
 
 export const maxDuration = 120;
 
@@ -82,6 +84,7 @@ export async function POST(req: Request) {
   // fee. The schedule itself isn't touched. Rows with no GMV yet are skipped, so they never wipe sales.
   if (mode === 'sales') {
     const apply = form?.get('apply') === '1';
+    const rates = await loadRates();
     const num = (v: unknown) => (v == null ? null : Math.round(Number(v) * 100) / 100);
     const same = (a: unknown, b: number | null) => num(a) === (b == null ? null : Math.round(b * 100) / 100);
     const res = { updated: 0, added: 0, unchanged: 0, blank: 0, notInSchedule: [] as string[], changes: [] as string[] };
@@ -110,14 +113,16 @@ export async function POST(req: Request) {
             tiktok: s.tiktok_gmv, shopee: s.shopee_gmv,
             pay: s.pay_status || old?.pay_status || '', label: s.rate_label || old?.rate_label || '', tier: s.tier || old?.tier || '', fee: s.fee,
           };
-          const changed = !old || !same(old.tiktok_gmv, next.tiktok) || !same(old.shopee_gmv, next.shopee) || !same(old.recorded_fee, next.fee)
+          // The sheet's fee only matters where Payment rates don't cover the stream; elsewhere the rates work it out.
+          const sheetFee = !ratesCover(rates, { date: st.date, brand: st.brand, period: st.period, platform: st.platform }, next.label);
+          const changed = !old || !same(old.tiktok_gmv, next.tiktok) || !same(old.shopee_gmv, next.shopee) || (sheetFee && !same(old.recorded_fee, next.fee))
             || old.pay_status !== next.pay || old.rate_label !== next.label || old.tier !== next.tier;
           if (!changed) { res.unchanged++; continue; }
           if (old) res.updated++; else res.added++;
           if (res.changes.length < 200) {
             const gmv = (t: number | null, p: number | null) => (t == null && p == null ? '-' : '$' + ((t ?? 0) + (p ?? 0)).toLocaleString('en-SG', { maximumFractionDigits: 2 }));
             res.changes.push(`${label}: GMV ${old ? gmv(num(old.tiktok_gmv), num(old.shopee_gmv)) : '-'} → ${gmv(next.tiktok, next.shopee)}`
-              + (old && !same(old.recorded_fee, next.fee) ? `, fee ${old.recorded_fee == null ? 'worked out' : '$' + num(old.recorded_fee)} → ${next.fee == null ? 'worked out' : '$' + next.fee}` : '')
+              + (sheetFee && old && !same(old.recorded_fee, next.fee) ? `, sheet fee (no Payment rate covers it) ${old.recorded_fee == null ? 'none' : '$' + num(old.recorded_fee)} → ${next.fee == null ? 'none' : '$' + next.fee}` : '')
               + (old && old.pay_status !== next.pay ? `, ${old.pay_status || 'no status'} → ${next.pay}` : ''));
           }
           if (!apply) continue;

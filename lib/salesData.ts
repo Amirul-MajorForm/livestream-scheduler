@@ -1,6 +1,6 @@
 import { query } from './db';
 import { loadRates } from './rates';
-import { rateGroupWithLabel, computeFee, withRecordedFee, type Rate, type FeeResult } from './earnings';
+import { rateGroupWithLabel, computeFee, withRecordedFee, ratesCover, type Rate, type FeeResult } from './earnings';
 
 export interface SaleRow {
   streamId: number | null;   // null = sales for a stream that's no longer in the published schedule
@@ -59,6 +59,8 @@ export async function loadMonthSales(monthId: number, runId: number | null, rate
 }
 
 function build(rates: Rate[], r: Omit<SaleRow, 'group' | 'result'>): SaleRow {
+  // Payment rates decide the fee wherever they cover the stream; the sheet's fee is only a fallback.
+  if ((r.recorded_fee != null || r.fee_blank) && ratesCover(rates, r, r.rate_label)) r = { ...r, recorded_fee: null, fee_blank: false };
   const group = rateGroupWithLabel(rates, r, r.rate_label);
   return { ...r, group, result: withRecordedFee(computeFee(group, r), r.recorded_fee, r.fee_blank) };
 }
