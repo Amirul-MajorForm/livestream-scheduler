@@ -35,7 +35,7 @@ export function Icon({ name }: { name: keyof typeof PATHS }) {
   );
 }
 
-export interface NavLink { href: string; label: string; icon: NavIcon; exact?: boolean }
+export interface NavLink { href: string; label: string; icon: NavIcon; exact?: boolean; /** Menu section it sits under (collapsible). */ group?: string }
 
 /** MajorView layout: dark left sidebar (a drawer on phones) and the page column. */
 export default function AppShell({ user, links, children }: {
@@ -49,6 +49,24 @@ export default function AppShell({ user, links, children }: {
   const isActive = (l: NavLink) => l.exact ? pathname === l.href : pathname === l.href || pathname.startsWith(l.href + '/');
   // The most specific matching link wins, so /admin doesn't light up on /admin/hosts.
   const active = links.filter(isActive).sort((a, b) => b.href.length - a.href.length)[0];
+  // Sections: open/closed is remembered in this browser; the section holding the current page is always open.
+  const [shut, setShut] = useState<Set<string>>(new Set());
+  useEffect(() => { try { setShut(new Set(JSON.parse(localStorage.getItem('nav-shut') || '[]'))); } catch { /* ignore */ } }, []);
+  const toggle = (g: string) => setShut(prev => {
+    const n = new Set(prev); if (n.has(g)) n.delete(g); else n.add(g);
+    localStorage.setItem('nav-shut', JSON.stringify([...n])); return n;
+  });
+  const item = (l: NavLink) => (
+    <Link key={l.href} href={l.href} className={'sb-item' + (l.group ? ' sub' : '') + (l === active ? ' active' : '')} aria-current={l === active ? 'page' : undefined}>
+      <Icon name={l.icon} />{l.label}
+    </Link>
+  );
+  const blocks: (NavLink | { group: string; items: NavLink[] })[] = [];
+  for (const l of links) {
+    if (!l.group) { blocks.push(l); continue; }
+    const last = blocks[blocks.length - 1];
+    if (last && 'items' in last && last.group === l.group) last.items.push(l); else blocks.push({ group: l.group, items: [l] });
+  }
 
   return (
     <div className={'shell' + (open ? ' nav-open' : '')}>
@@ -57,13 +75,22 @@ export default function AppShell({ user, links, children }: {
           <span className="sb-mark"><Icon name="live" /></span>
           <span className="sb-word">Livestream<small>MajorForm scheduler</small></span>
         </Link>
-        <div className="sb-label">Main menu</div>
+        {!links.some(l => l.group) && <div className="sb-label">Main menu</div>}
         <nav className="sb-nav" data-tour="nav">
-          {links.map(l => (
-            <Link key={l.href} href={l.href} className={'sb-item' + (l === active ? ' active' : '')} aria-current={l === active ? 'page' : undefined}>
-              <Icon name={l.icon} />{l.label}
-            </Link>
-          ))}
+          {blocks.map(b => {
+            if (!('items' in b)) return item(b);
+            const here = b.items.includes(active!);
+            const isOpen = here || !shut.has(b.group);
+            return (
+              <div key={b.group} className="sb-group">
+                <button type="button" className={'sb-group-btn' + (isOpen ? ' open' : '')} aria-expanded={isOpen} onClick={() => !here && toggle(b.group)}
+                  title={here ? 'The page you are on is in this section' : undefined}>
+                  <span>{b.group}</span><span className="sb-caret" aria-hidden="true" />
+                </button>
+                {isOpen && b.items.map(item)}
+              </div>
+            );
+          })}
         </nav>
         <div className="sb-bottom">
           <Suspense fallback={null}><Tour role={user.role} /></Suspense>

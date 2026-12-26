@@ -131,9 +131,9 @@ p { margin: 6px 0; }
 .sidebar {
   position: fixed; inset: 0 auto 0 0; width: var(--sidebar-w); z-index: 40;
   background: var(--sb-bg); color: var(--sb-text); display: flex; flex-direction: column; padding: 16px 12px;
-  border-right: 1px solid var(--sb-border);
+  border-right: 1px solid var(--sb-border); overflow-y: auto; overscroll-behavior: contain;
 }
-.sb-logo { display: flex; align-items: center; gap: 10px; padding: 4px 6px 18px; color: #fff; }
+.sb-logo { display: flex; align-items: center; gap: 10px; padding: 2px 6px 12px; color: #fff; }
 .sb-logo:hover { text-decoration: none; }
 .sb-mark {
   width: 32px; height: 32px; border-radius: 9px; flex: 0 0 auto; display: grid; place-items: center;
@@ -144,7 +144,7 @@ p { margin: 6px 0; }
 .sb-label { font-family: var(--font-display); font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--sb-label); padding: 8px 12px 6px; }
 .sb-nav { display: flex; flex-direction: column; gap: 2px; }
 .sb-item {
-  position: relative; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--r-nav);
+  position: relative; display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: var(--r-nav);
   color: var(--sb-text); font-size: 13.5px; font-weight: 500; background: none; border: 0; width: 100%; text-align: left; cursor: pointer;
   transition: background-color .12s, color .12s; font-family: var(--font-ui); justify-content: flex-start;
 }
@@ -1295,3 +1295,15 @@ tr.focus-row td { background: var(--accent-light) !important; box-shadow: inset 
 .rate-cards .card { margin: 0; }
 .rate-card-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 @media (max-width: 560px) { .rate-cards { grid-template-columns: 1fr; } }
+
+/* Sidebar sections */
+.sb-group { display: flex; flex-direction: column; gap: 1px; margin-top: 6px; }
+.sb-group-btn {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 5px 12px; background: none; border: 0; cursor: pointer;
+  font-family: var(--font-display); font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--sb-label); border-radius: var(--r-nav);
+}
+.sb-group-btn:hover { color: #cfe0f2; background: var(--sb-hover); }
+.sb-caret { width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .15s; margin-right: 2px; }
+.sb-group-btn.open .sb-caret { transform: rotate(45deg); }
+.sb-item.sub { padding-left: 16px; }
+.sb-bottom { flex-shrink: 0; }
