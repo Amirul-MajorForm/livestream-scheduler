@@ -7,7 +7,7 @@ import Tour from './Tour';
 import ThemeToggle from './ThemeToggle';
 import ChangeLog from './ChangeLog';
 
-export type NavIcon = 'home' | 'calendar' | 'users' | 'layers' | 'sliders' | 'upload' | 'clock' | 'back' | 'dollar' | 'chart';
+export type NavIcon = 'home' | 'calendar' | 'users' | 'layers' | 'sliders' | 'upload' | 'clock' | 'back' | 'dollar' | 'chart' | 'wallet';
 
 const PATHS: Record<NavIcon | 'user' | 'logout' | 'menu' | 'live', React.ReactNode> = {
   home: <><path d="M3.5 11 12 4l8.5 7" /><path d="M5.5 9.5V20h5v-5.5h3V20h5V9.5" /></>,
@@ -23,6 +23,7 @@ const PATHS: Record<NavIcon | 'user' | 'logout' | 'menu' | 'live', React.ReactNo
   user: <><circle cx="12" cy="8" r="4" /><path d="M4 20c.8-4 4-6 8-6s7.2 2 8 6" /></>,
   logout: <><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" /><path d="M10 16l-4-4 4-4M6 12h10" /></>,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  wallet: <><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M3 10h18" /><path d="M16 14.5h2" /><path d="M6 6l9-3 1.5 3" /></>,
   chart: <><path d="M4 20V4" /><path d="M4 20h16" /><rect x="7" y="11" width="3" height="6" rx="1" /><rect x="12" y="7" width="3" height="10" rx="1" /><rect x="17" y="13" width="3" height="4" rx="1" /></>,
 };
 

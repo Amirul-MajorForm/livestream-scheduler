@@ -1271,3 +1271,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .fx-edit { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; min-width: 190px; }
 .fx-edit .w-notes { width: 190px; }
 .fx-actions { display: flex; gap: 10px; }
+/* Host payments */
+.warn-text { color: var(--warn); }
+.pill-row { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+tr.sel td { background: var(--accent-light); }
