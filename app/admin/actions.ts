@@ -8,7 +8,8 @@ import { revalidatePath } from 'next/cache';
 import bcrypt from 'bcryptjs';
 import { requireAdmin, getUser } from '@/lib/auth';
 import { query, one, tx } from '@/lib/db';
-import { runAndSave, importDataset, monthLabel } from '@/lib/data';
+import { runAndSave, importDataset, monthLabel, type MonthRow } from '@/lib/data';
+import { money as fmtMoney } from '@/lib/earnings';
 import { parseWorkbook } from '@/lib/workbook';
 import { parsePlatforms } from '@/lib/scheduler';
 import { parsePctInput, parseTimeInput } from '@/lib/format';
@@ -1489,4 +1490,29 @@ export async function importClientRates(f: FormData) {
   });
   await logActivity('/admin/revenue', `Imported client rates from ${r!.tab}`, user.email);
   back('/admin/revenue', `Imported ${r!.rates.length} client rate rows from ${r!.tab}` + (r!.skipped.length ? `; skipped ${r!.skipped.length} with no numbers` : ''));
+}
+
+/**
+ * Host payments: mark a host's unpaid streams in a month as Paid (optionally only one brand's).
+ * Payment status belongs to the stream, so a stream shared with another host is marked Paid for both.
+ */
+export async function markHostPaid(f: FormData) {
+  const user = await requireAdmin();
+  const monthId = Number(s(f, 'monthId')), host = s(f, 'host'), brand = s(f, 'brand');
+  const returnTo = s(f, 'returnTo').startsWith('/admin/payments') ? s(f, 'returnTo') : '/admin/payments';
+  const m = await one<MonthRow>('SELECT * FROM months WHERE id = $1', [monthId]);
+  if (!m || !host) back(returnTo, 'Nothing to mark', 'bad');
+  const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  const { loadPayLines } = await import('@/lib/hostPayments');
+  const due = (await loadPayLines(m!, today)).filter(l => l.host === host && l.state === 'due' && (!brand || l.brand === brand));
+  if (!due.length) back(returnTo, `${host} has nothing left to pay${brand ? ' for ' + brand : ''}`);
+  await tx(async c => {
+    for (const l of due) await c.query(`UPDATE stream_sales SET pay_status = 'Paid', updated_by = $7, updated_at = now()
+      WHERE month_id = $1 AND date = $2 AND start_min = $3 AND brand = $4 AND platform = $5 AND host_name = $6`,
+      [monthId, l.key.date, l.key.start_min, l.key.brand, l.key.platform, l.key.host_name, user.id]);
+  });
+  const total = due.reduce((a, l) => a + (l.fee ?? 0), 0);
+  await logActivity('/admin/payments', `Marked ${host}${brand ? ' (' + brand + ')' : ''} paid: ${due.length} stream${due.length === 1 ? '' : 's'}, ${fmtMoney(total)}`, user.email);
+  revalidatePath('/admin/payments');
+  back(returnTo, `${host}${brand ? ' · ' + brand : ''}: ${due.length} stream${due.length === 1 ? '' : 's'} (${fmtMoney(total)}) marked Paid`);
 }

@@ -7,10 +7,13 @@ import { paymentMonths, loadPayLines, addLine, emptyTotals, type PayLine, type P
 import FilterForm from '@/components/FilterForm';
 import BrandPill from '@/components/BrandPill';
 import PlatformTag from '@/components/PlatformTag';
+import Flash from '@/components/Flash';
+import PaymentsTable, { type PBrand } from '@/components/PaymentsTable';
+import { markHostPaid } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
-type SP = { m?: string; b?: string; h?: string; st?: string };
+type SP = { m?: string; b?: string; h?: string; st?: string; ok?: string; bad?: string };
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const STATE_LABEL: Record<PayLine['state'], string> = { paid: 'Paid', due: 'To pay', awaiting: 'Sales not entered', nofee: 'No fee' };
 const STATE_CLASS: Record<PayLine['state'], string> = { paid: 'ok', due: 'warn', awaiting: '', nofee: 'bad' };
@@ -40,15 +43,21 @@ export default async function HostPaymentsPage({ searchParams }: { searchParams:
 
   const tot = emptyTotals();
   const byHost = new Map<string, PayTotals & { brands: Set<string> }>();
-  const byBrand = new Map<string, { t: PayTotals; hosts: Map<string, PayTotals> }>();
+  const byBrand = new Map<string, { t: PayTotals; hosts: Map<string, { t: PayTotals; lines: PayLine[] }> }>();
   for (const l of lines) {
     addLine(tot, l);
     const h = byHost.get(l.host) ?? { ...emptyTotals(), brands: new Set<string>() }; addLine(h, l); h.brands.add(l.brand); byHost.set(l.host, h);
     const b = byBrand.get(l.brand) ?? { t: emptyTotals(), hosts: new Map() }; addLine(b.t, l);
-    const bh = b.hosts.get(l.host) ?? emptyTotals(); addLine(bh, l); b.hosts.set(l.host, bh); byBrand.set(l.brand, b);
+    const bh = b.hosts.get(l.host) ?? { t: emptyTotals(), lines: [] }; addLine(bh.t, l); bh.lines.push(l); b.hosts.set(l.host, bh); byBrand.set(l.brand, b);
   }
-  const hostRows = [...byHost].sort((a, b) => b[1].fee - a[1].fee || a[0].localeCompare(b[0]));
-  const brandRows = [...byBrand].sort((a, b) => b[1].t.fee - a[1].t.fee || a[0].localeCompare(b[0]));
+  const az = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
+  const hostRows = [...byHost].sort((a, b) => az(a[0], b[0]));
+  const brandData: PBrand[] = [...byBrand].sort((a, b) => az(a[0], b[0])).map(([brand, x]) => ({
+    brand, color: colors[brand], t: x.t,
+    hosts: [...x.hosts].sort((a, c) => az(a[0], c[0])).map(([host, h]) => ({ host, t: h.t, lines: h.lines.map(l => ({
+      dateLabel: fmtDate(l.date), start_min: l.start_min, end_min: l.end_min, platform: l.platform, period: l.period, coHosts: l.coHosts,
+      hours: l.hours, gmv: l.gmv, fee: l.fee, state: l.state, payStatus: l.payStatus, exception: l.exception })) })),
+  }));
   const monthName = `${MONTH_NAMES[m.month]} ${m.year}`;
   const q = (o: Partial<SP>) => {
     const p = new URLSearchParams();
@@ -83,6 +92,7 @@ export default async function HostPaymentsPage({ searchParams }: { searchParams:
         </div>
       </div>
 
+      <Flash sp={sp} />
       <FilterForm className="sales-filters">
         <select name="m" defaultValue={key(m)} aria-label="Month">
           {months.map(x => <option key={key(x)} value={key(x)}>{MONTH_NAMES[x.month]} {x.year}</option>)}
@@ -97,7 +107,7 @@ export default async function HostPaymentsPage({ searchParams }: { searchParams:
 
       <div className="kpis">
         <div className="kpi"><div className="lab">Talent fees</div><div className="v">{money(tot.fee)}</div><div className="s">{monthName}{filtered ? ' (filtered)' : ''}</div></div>
-        <div className="kpi"><div className="lab">Paid</div><div className="v ok">{money(tot.paid)}</div><div className="s">marked Paid on the Sales tab</div></div>
+        <div className="kpi"><div className="lab">Paid</div><div className="v ok">{money(tot.paid)}</div><div className="s">streams marked Paid</div></div>
         <div className="kpi"><div className="lab">Still to pay</div><div className={'v ' + (tot.due ? 'warn' : '')}>{money(tot.due)}</div><div className="s">{hostRows.filter(([, t]) => t.due > 0).length} host{hostRows.filter(([, t]) => t.due > 0).length === 1 ? '' : 's'}</div></div>
         <div className="kpi"><div className="lab">Hosts</div><div className="v">{byHost.size}</div><div className="s">{tot.streams} stream shares &middot; {r1(tot.hours)} h</div></div>
         <div className="kpi tip" data-tip="Streams that have happened but have no sales entered: their fee will be added once GMV is entered on the Sales tab."><div className="lab">Awaiting sales</div><div className="v">{tot.awaiting}</div><div className="s">{awaitingHosts.length ? `${awaitingHosts.length} host${awaitingHosts.length === 1 ? '' : 's'}` : 'all entered'}</div></div>
@@ -105,45 +115,33 @@ export default async function HostPaymentsPage({ searchParams }: { searchParams:
       {tot.nofee > 0 && <div className="notice warn slim">{tot.nofee} stream{tot.nofee === 1 ? ' has' : 's have'} sales but no fee (no Payment rate fits). <Link href={q({ st: 'nofee' })}>Show them</Link>, then add the rate or key in a fee exception on the <Link href={`/admin/months/${m.id}?tab=sales`}>Sales tab</Link>.</div>}
 
       <div className="card">
-        <h2 style={{ marginTop: 0 }}>By host</h2>
-        <div className="table-wrap">
+        <h2 style={{ marginTop: 0 }}>By brand, then host</h2>
+        <PaymentsTable brands={brandData} monthId={m.id} returnTo={q({})} markPaid={markHostPaid} />
+      </div>
+
+      <div className="card">
+        <h2 style={{ marginTop: 0 }}>By host (all brands)</h2>
+        <div className="table-wrap sticky-matrix pay-table">
           <table className="compact">
-            <thead><tr><th>Host</th><th>Brands</th>{head}</tr></thead>
+            <thead><tr><th>Host</th><th>Brands</th>{head}<th /></tr></thead>
             <tbody>
               {hostRows.map(([h, t]) => (
                 <tr key={h} className={sp.h === h ? 'sel' : ''}>
                   <td className="nw"><Link href={q({ h: sp.h === h ? undefined : h })}>{h}</Link></td>
                   <td><span className="pill-row">{[...t.brands].sort().map(b => <BrandPill key={b} brand={b} color={colors[b]} />)}</span></td>
                   {nums(t)}
+                  <td>{t.due > 0 && (
+                    <form action={markHostPaid}>
+                      <input type="hidden" name="monthId" value={m.id} /><input type="hidden" name="host" value={h} />
+                      <input type="hidden" name="brand" value={sp.b || ''} /><input type="hidden" name="returnTo" value={q({})} />
+                      <button type="submit" className="link small" title={`Mark all of ${h}'s unpaid streams${sp.b ? ' for ' + sp.b : ''} this month as Paid`}>Mark paid</button>
+                    </form>
+                  )}</td>
                 </tr>
               ))}
-              {!hostRows.length && <tr><td colSpan={9} className="muted">Nothing for {monthName}{filtered ? ' with these filters' : ''}.</td></tr>}
+              {!hostRows.length && <tr><td colSpan={10} className="muted">Nothing for {monthName}{filtered ? ' with these filters' : ''}.</td></tr>}
             </tbody>
-            {hostRows.length > 1 && <tfoot><tr className="total-row"><td>Total</td><td />{nums(tot)}</tr></tfoot>}
-          </table>
-        </div>
-      </div>
-
-      <div className="card">
-        <h2 style={{ marginTop: 0 }}>By brand, then host</h2>
-        <div className="table-wrap">
-          <table className="compact">
-            <thead><tr><th>Brand / host</th>{head}</tr></thead>
-            <tbody>
-              {brandRows.map(([b, x]) => [
-                <tr key={b} className="group-row">
-                  <td><Link href={q({ b: sp.b === b ? undefined : b })}><BrandPill brand={b} color={colors[b]} /></Link></td>
-                  {nums(x.t)}
-                </tr>,
-                ...[...x.hosts].sort((a, c) => c[1].fee - a[1].fee || a[0].localeCompare(c[0])).map(([h, t]) => (
-                  <tr key={b + '|' + h}>
-                    <td style={{ paddingLeft: 28 }}><Link href={q({ h: sp.h === h ? undefined : h })}>{h}</Link></td>
-                    {nums(t)}
-                  </tr>
-                )),
-              ])}
-              {!brandRows.length && <tr><td colSpan={8} className="muted">Nothing to show.</td></tr>}
-            </tbody>
+            {hostRows.length > 1 && <tfoot><tr className="total-row"><td>Total</td><td />{nums(tot)}<td /></tr></tfoot>}
           </table>
         </div>
       </div>
@@ -177,8 +175,8 @@ export default async function HostPaymentsPage({ searchParams }: { searchParams:
         </div>
       )}
       <p className="small muted">
-        Paid = payment status Paid (or Paid to Host, Pending Payment From Brand) on the <Link href={`/admin/months/${m.id}?tab=sales`}>Sales tab for {monthName}</Link>, where fees, GMV and statuses are edited.
-        Click a host or brand to filter; click again to clear.
+        <strong>Still to pay</strong> = talent fees on streams whose payment status isn&rsquo;t Paid (or Paid to Host, Pending Payment From Brand).
+        Use <strong>Mark paid</strong> here, or set each stream&rsquo;s Payment column on the <Link href={`/admin/months/${m.id}?tab=sales`}>Sales tab for {monthName}</Link> (where GMV and fees are edited too).
       </p>
     </>
   );
