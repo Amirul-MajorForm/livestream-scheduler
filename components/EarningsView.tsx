@@ -108,7 +108,7 @@ export default function EarningsView({ streams, year, years, sp, colors = {} }: 
                   <td><PlatformTag platform={s.platform} short /></td>
                   <td className="num">{s.tiktok != null ? money(s.tiktok) : '\u2014'}</td>
                   <td className="num">{s.shopee != null ? money(s.shopee) : '\u2014'}</td>
-                  <td className="num"><strong>{s.fee != null ? money(s.fee) : '\u2014'}</strong></td>
+                  <td className="num"><strong className={s.calc.length ? 'calc-tip' : undefined} data-tip={s.calc.length ? 'How it’s worked out:\n' + s.calc.join('\n') : undefined}>{s.fee != null ? money(s.fee) : '\u2014'}</strong></td>
                   <td><span className={'badge ' + st.cls} data-tip={st.tip}>{st.label}</span></td>
                 </tr>); })}
               {!listed.length && <tr><td colSpan={8} className="muted">No streams here.</td></tr>}

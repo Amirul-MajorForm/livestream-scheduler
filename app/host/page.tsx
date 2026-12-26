@@ -149,7 +149,7 @@ export default async function HostHome({ searchParams }: { searchParams: Promise
           ? <MonthCalendar year={current.year} month={current.month} streams={streams} showHost={false} colors={colors}
               saleDays={Object.fromEntries(sales.map(s => [s.day, s.name]))}
               extraTip={Object.fromEntries([...earnBy].map(([id, e]) => [id, e.fee != null
-                ? `Your earnings ${money(e.fee)} (${HOST_STATE[e.state].label})` + (e.gmv != null ? `\nSales (GMV) ${money(e.gmv)}` : '')
+                ? `Your earnings ${money(e.fee)} (${HOST_STATE[e.state].label})` + (e.gmv != null ? `\nSales (GMV) ${money(e.gmv)}` : '') + (e.calc.length ? '\n\nHow it’s worked out:\n' + e.calc.join('\n') : '')
                 : HOST_STATE[e.state].label]))} />
           : <StreamList streams={streams} brandColors={edges} earnings={earnBy} changes={changes?.byId} />}
       </div>

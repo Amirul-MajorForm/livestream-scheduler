@@ -144,6 +144,38 @@ export function computeFee(group: Rate[], s: SaleInput): FeeResult {
   return { rate, hours, totalGmv, gmvPerHour: round2(gmvPerHour), gross: round2(gross), agency: round2(gross - fee), fee: round2(fee) };
 }
 
+/**
+ * How a talent fee was worked out, in plain lines for a host (no agency or client figures).
+ * `share` is the host's part of a shared stream (1 = all of it).
+ */
+export function explainFee(res: FeeResult, s: Pick<SaleInput, 'tiktok_gmv' | 'shopee_gmv'>, share = 1, coHosts: string[] = []): string[] {
+  if (res.fee == null) return [];
+  const out: string[] = [];
+  const m = (x: number) => money(Math.round(x * 100) / 100);
+  if (res.exception != null) {
+    out.push(`Agreed fee for this stream: ${m(res.fee)}`);
+    if (res.exception && res.exception !== 'Typed in the sheet') out.push(res.exception);
+  } else if (res.recorded) {
+    out.push(`Fee as recorded for this stream: ${m(res.fee)}`);
+  } else if (res.rate) {
+    const r = res.rate;
+    out.push(`${r.label || 'Rate'}${r.tier ? ' · ' + r.tier : ''} (${r.period === 'All' ? 'BAU & Mega' : r.period})`);
+    if (r.tier && res.gmvPerHour != null) out.push(`GMV per hour ${m(res.gmvPerHour)} sets the tier`);
+    if (r.method === 'split') {
+      const tt = s.tiktok_gmv ?? 0, sp = s.shopee_gmv ?? 0;
+      if (r.tiktok_comms) out.push(`${pctLabel(r.tiktok_comms)} of TikTok GMV ${m(tt)} = ${m(r.tiktok_comms * tt)}`);
+      if (r.shopee_comms) out.push(`${pctLabel(r.shopee_comms)} of Shopee GMV ${m(sp)} = ${m(r.shopee_comms * sp)}`);
+    } else {
+      if (r.base_per_hour) out.push(`${m(r.base_per_hour)}/h × ${Math.round(res.hours * 100) / 100} h = ${m(r.base_per_hour * res.hours)}`);
+      if (r.total_comms) out.push(`${r.base_per_hour ? '+ ' : ''}${pctLabel(r.total_comms)} of GMV ${m(res.totalGmv)} = ${m(r.total_comms * res.totalGmv)}`);
+    }
+    if (r.agency_comms) out.push(`less ${pctLabel(r.agency_comms)} agency share`);
+    out.push(`= ${m(res.fee)}`);
+  }
+  if (share < 1) out.push(`Shared with ${coHosts.join(', ') || 'another host'}: your ${share === 0.5 ? 'half' : 'share'} is ${m(res.fee * share)}`);
+  return out;
+}
+
 export const money = (x: number | null | undefined) =>
   x == null ? '—' : '$' + x.toLocaleString('en-SG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const pctLabel = (x: number) => `${Math.round(x * 10000) / 100}%`;

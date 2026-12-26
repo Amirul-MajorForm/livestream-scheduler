@@ -1,7 +1,7 @@
 import { query } from './db';
 import { loadRates } from './rates';
 import { loadMonthSales, hasSales, type SaleRow } from './salesData';
-import { splitHosts, type Rate } from './earnings';
+import { splitHosts, explainFee, type Rate } from './earnings';
 import type { MonthRow } from './data';
 
 /** Payment statuses that mean the host has been paid. */
@@ -23,6 +23,8 @@ export interface HostStream {
   shopee: number | null;
   gmv: number | null;
   fee: number | null;       // this host's share of the talent fee
+  /** How the fee was worked out (lines for a tooltip); empty when there's no fee yet. */
+  calc: string[];
   state: 'paid' | 'due' | 'pending' | 'none' | 'upcoming';
   //  paid: fee paid to the host; due: fee worked out, not paid yet; pending: sales not entered / fee being worked out;
   //  none: no fee for this stream (e.g. a creator deal); upcoming: hasn't happened yet
@@ -65,6 +67,7 @@ export async function loadHostMonth(host: { id: number; name: string }, m: Month
       hours: (r.end_min - r.start_min) / 60,
       coHosts: hosts.filter(h => h.toLowerCase() !== name),
       tiktok: r.tiktok_gmv, shopee: r.shopee_gmv, gmv, fee, state,
+      calc: fee == null ? [] : explainFee(r.result, r, share, hosts.filter(h => h.toLowerCase() !== name)),
     });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.start_min - b.start_min);

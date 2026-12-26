@@ -70,9 +70,9 @@ export default function StreamList({ streams, showHost = false, brandColors, ear
                 <span className="g num" role="cell" title={e && e.gmv != null ? `TikTok ${money(e.tiktok ?? 0)} · Shopee ${money(e.shopee ?? 0)}` : undefined}>
                   {e?.gmv != null ? money(e.gmv) : <span className="muted">{'—'}</span>}
                 </span>
-                <span className="e num" role="cell" title={st?.tip}>
-                  {e?.fee != null ? <strong>{money(e.fee)}</strong> : null}
-                  {st && <span className={'badge ' + st.cls}>{st.label}</span>}
+                <span className="e num" role="cell">
+                  {e?.fee != null ? <strong className={e.calc.length ? 'calc-tip' : undefined} data-tip={e.calc.length ? 'How it’s worked out:\n' + e.calc.join('\n') : undefined}>{money(e.fee)}</strong> : null}
+                  {st && <span className={'badge ' + st.cls} data-tip={st.tip}>{st.label}</span>}
                 </span>
               </>
             )}
