@@ -1314,3 +1314,4 @@ tr.focus-row td { background: var(--accent-light) !important; box-shadow: inset 
 .sb-item.sub { padding-left: 16px; }
 .sb-bottom { flex-shrink: 0; }
 .confidential-note { margin: 0 0 12px; padding: 10px 14px; border-radius: var(--r-card, 10px); background: var(--warn-bg, #fff6e0); border: 1px solid var(--warn, #e0a100); color: var(--text); font-size: 13.5px; }
+.past-months .past-year { font-weight: 700; font-size: 12.5px; color: var(--text); padding: 2px 8px; margin: 0 2px 0 4px; border-radius: var(--r-badge); background: var(--surface-alt); }

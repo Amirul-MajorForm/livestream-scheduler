@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { requireHost } from '@/lib/auth';
@@ -248,9 +249,12 @@ export default async function HostHome({ searchParams }: { searchParams: Promise
           {earlier.length > 0 && (
             <div className="past-months" aria-label="Earlier months">
               <span className="small muted">Earlier</span>
-              {earlier.map(m => (
-                <Link key={m.id} href={link({ m: m.id })} className={'past' + (m.id === current.id ? ' on' : '')} role="tab" aria-selected={m.id === current.id}
-                  title={monthLabel(m.year, m.month)}>{monthLabel(m.year, m.month).slice(0, 3)}</Link>
+              {earlier.map((m, i) => (
+                <Fragment key={m.id}>
+                  {(i === 0 || earlier[i - 1].year !== m.year) && <span className="past-year">{m.year}</span>}
+                  <Link href={link({ m: m.id })} className={'past' + (m.id === current.id ? ' on' : '')} role="tab" aria-selected={m.id === current.id}
+                    title={monthLabel(m.year, m.month)}>{monthLabel(m.year, m.month).slice(0, 3)}</Link>
+                </Fragment>
               ))}
             </div>
           )}
@@ -258,8 +262,8 @@ export default async function HostHome({ searchParams }: { searchParams: Promise
             <Link key={m.id} href={link({ m: m.id })} className={m.id === current.id ? 'on' : ''} role="tab" aria-selected={m.id === current.id}>
               {monthLabel(m.year, m.month)}
               <span className="small">
-                {m.id === thisMonth.id ? 'this month' : m.id === nextMonth.id ? 'next month' : ''}
-                {m.published_run_id ? ' · schedule out' : !closedForHosts(m) ? ' · availability open' : ''}
+                {[m.id === thisMonth.id ? 'this month' : m.id === nextMonth.id ? 'next month' : '',
+                  m.published_run_id ? 'schedule out' : !closedForHosts(m) ? 'availability open' : ''].filter(Boolean).join(' · ')}
               </span>
             </Link>
           ))}
