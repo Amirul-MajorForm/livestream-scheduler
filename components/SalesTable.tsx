@@ -338,7 +338,7 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
                   </td>
                   <td><input name={'nt_' + r.id} value={v.notes} onChange={e => set(r.id, 'notes', e.target.value)} className="w-notes" aria-label="Notes" /></td>
                   {deleteAction && <td>
-                    <button type="submit" formAction={deleteAction} className="icon-del" title="Delete this stream" aria-label={`Delete ${r.brand} ${r.dateLabel}`}
+                    <button type="submit" formAction={deleteAction} className="link danger" title="Delete this stream" aria-label={`Delete ${r.brand} ${r.dateLabel}`}
                       onClick={e => {
                         const msg = `Delete ${r.brand} on ${r.dateLabel} ${fmtRange(r.start_min, r.end_min)}${r.host_name ? ' (' + r.host_name + ')' : ''}?\n\nIt's removed from the published schedule along with any sales entered for it. To keep a record of a cancellation, cancel it on the schedule instead.`
                           + (dirty ? '\n\nYou have unsaved changes on this page: they will be lost.' : '');
@@ -346,7 +346,7 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
                         // The clicked button's value isn't sent with a form action, so pass the stream in a field.
                         const fld = e.currentTarget.form?.elements.namedItem('del') as HTMLInputElement | null;
                         if (fld) fld.value = String(r.id);
-                      }}>🗑</button>
+                      }}>Delete</button>
                   </td>}
                 </tr>
               );

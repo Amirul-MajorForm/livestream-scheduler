@@ -668,8 +668,8 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                           <input type="hidden" name="id" value={s.id} /><input type="hidden" name="runId" value={run.id} />
                           <input type="hidden" name="returnTo" value={qs({})} />
                           <ConfirmButton className="link danger" message={s.status === 'confirmed'
-                            ? `Remove this confirmed stream from this version?${published ? ' The host will no longer see it' + (invited.get(streamKey(s)) === 'sent' ? ' and their calendar invite is cancelled.' : '.') : ''}`
-                            : 'Remove this stream from this version?'}>Remove</ConfirmButton>
+                            ? `Delete this confirmed stream from this version?${published ? ' The host will no longer see it' + (invited.get(streamKey(s)) === 'sent' ? ' and their calendar invite is cancelled.' : '.') : ''}`
+                            : 'Delete this stream from this version?'}>Delete</ConfirmButton>
                         </form>
                       </span>
                       {invited.get(streamKey(s)) === 'sent' && <span className="inv-tag sent" data-tip={'Calendar invite sent and up to date.'}>Invited</span>}

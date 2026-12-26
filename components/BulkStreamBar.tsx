@@ -92,7 +92,7 @@ export default function BulkStreamBar({ canStatus, rooms, team, hosts, brands, s
       )}
       <button type="submit" form="bulk-streams" className="primary">Apply</button>
       <button type="submit" form="bulk-streams" name="op" value="remove" className="link danger"
-        onClick={e => { if (!confirm(`Remove ${checked} ticked stream(s) from this version? Confirmed ones are removed too, and their calendar invites cancelled.`)) e.preventDefault(); }}>Remove</button>
+        onClick={e => { if (!confirm(`Delete ${checked} ticked stream(s) from this version? Confirmed ones are deleted too, and their calendar invites cancelled.`)) e.preventDefault(); }}>Delete</button>
       {invites && (
         <button type="submit" form="bulk-streams" formAction={sendCalendarInvitesFor} className="bulk-invite"
           title="Send Google Calendar invites (or updates) for the ticked confirmed streams only"

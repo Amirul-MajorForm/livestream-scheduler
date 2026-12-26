@@ -9,7 +9,7 @@ import bcrypt from 'bcryptjs';
 import { requireAdmin, getUser } from '@/lib/auth';
 import { query, one, tx } from '@/lib/db';
 import { runAndSave, importDataset, monthLabel, type MonthRow } from '@/lib/data';
-import { money as fmtMoney } from '@/lib/earnings';
+import { money as fmtMoney, splitHosts } from '@/lib/earnings';
 import { parseWorkbook } from '@/lib/workbook';
 import { parsePlatforms } from '@/lib/scheduler';
 import { parsePctInput, parseTimeInput } from '@/lib/format';
@@ -182,15 +182,15 @@ export async function deletePreplannedMany(f: FormData) {
   await requireAdmin();
   const monthId = n(f, 'monthId');
   const ids = f.getAll('ids').map(Number).filter(Boolean);
-  if (!ids.length) back(`/admin/months/${monthId}?tab=preplanned`, 'Tick at least one stream to remove', 'bad');
+  if (!ids.length) back(`/admin/months/${monthId}?tab=preplanned`, 'Tick at least one stream to delete', 'bad');
   const rows = await query('DELETE FROM preplanned_streams WHERE month_id = $1 AND id = ANY($2) RETURNING id', [monthId, ids]);
-  back(`/admin/months/${monthId}?tab=preplanned`, `Removed ${rows.length} pre-planned stream${rows.length === 1 ? '' : 's'}.`);
+  back(`/admin/months/${monthId}?tab=preplanned`, `Deleted ${rows.length} pre-planned stream${rows.length === 1 ? '' : 's'}.`);
 }
 
 export async function deletePreplanned(f: FormData) {
   await requireAdmin();
   await query('DELETE FROM preplanned_streams WHERE id = $1', [n(f, 'id')]);
-  back(`/admin/months/${n(f, 'monthId')}?tab=preplanned`, 'Pre-planned stream removed');
+  back(`/admin/months/${n(f, 'monthId')}?tab=preplanned`, 'Pre-planned stream deleted');
 }
 
 /* ---------------- Scheduling runs ---------------- */
@@ -295,7 +295,7 @@ export async function deleteStream(f: FormData) {
   if (!done.length) back(returnPath(f, n(f, 'runId')), 'That stream is no longer in this version', 'bad');
   if (before) await logStream(before.month_id, streamKey(before), n(f, 'runId'), 'Removed', `from this version (${before.host_name || 'no host'}${before.status === 'confirmed' ? ', was confirmed' : ''})`, user.email);
   const cancelled = before?.status === 'confirmed' ? await cancelDroppedInvites(n(f, 'runId')) : '';
-  back(returnPath(f, n(f, 'runId')), 'Stream removed.' + cancelled);
+  back(returnPath(f, n(f, 'runId')), 'Stream deleted.' + cancelled);
 }
 
 /** Adds a comment to a schedule row (kept with the stream across versions). */
@@ -675,7 +675,7 @@ export async function bulkEditStreams(f: FormData) {
     if (gone.length) await query(`DELETE FROM scheduled_streams WHERE run_id = $1 AND id = ANY($2::int[])`, [runId, gone.map(r => r.id)]);
     for (const r of gone) await logStream(r.month_id, streamKey(r), runId, 'Removed', `from this version (bulk, ${r.host_name || 'no host'}${r.status === 'confirmed' ? ', was confirmed' : ''})`, user.email);
     const cancelled = gone.some(r => r.status === 'confirmed') ? await cancelDroppedInvites(runId) : '';
-    back(to, `Removed ${gone.length} stream${gone.length === 1 ? '' : 's'}.` + cancelled);
+    back(to, `Deleted ${gone.length} stream${gone.length === 1 ? '' : 's'}.` + cancelled);
   }
 
   // Any other column (like editing one by one). Blank / "no change" leaves it alone. Confirmed rows stay confirmed.
@@ -1221,7 +1221,32 @@ export async function removeSale(f: FormData) {
   await requireAdmin();
   await query('DELETE FROM stream_sales WHERE id = $1', [Number(s(f, 'id'))]);
   const returnTo = s(f, 'returnTo');
-  back(returnTo.startsWith('/admin/months/') ? returnTo : '/admin/months', 'Sales entry removed');
+  back(returnTo.startsWith('/admin/months/') ? returnTo : '/admin/months', 'Sales entry deleted');
+}
+
+/**
+ * Sales tab: a sales entry whose stream is no longer in the published schedule goes back in as a stream
+ * (same date, time, host, brand, platform and period), so the sales line up with it again.
+ */
+export async function addSaleToSchedule(f: FormData) {
+  const user = await requireAdmin();
+  const returnTo = s(f, 'returnTo');
+  const to = returnTo.startsWith('/admin/months/') ? returnTo : '/admin/months';
+  const sale = await one('SELECT * FROM stream_sales WHERE id = $1', [Number(s(f, 'id'))]);
+  if (!sale) back(to, 'That sales entry is gone', 'bad');
+  const m = await one('SELECT id, published_run_id FROM months WHERE id = $1', [sale.month_id]);
+  if (!m?.published_run_id) back(to, 'This month has no published schedule to add it to', 'bad');
+  const hosts = splitHosts(sale.host_name);
+  const host = hosts.length === 1 ? await one('SELECT id FROM hosts WHERE lower(name) = lower($1)', [hosts[0]]) : null;
+  const dup = await one(`SELECT id FROM scheduled_streams WHERE run_id = $1 AND date = $2 AND start_min = $3 AND lower(brand) = lower($4) AND platform = $5 AND status <> 'cancelled'`,
+    [m.published_run_id, sale.date, sale.start_min, sale.brand, sale.platform]);
+  if (dup) back(to, 'There is already a stream at that time for this brand and platform', 'bad');
+  await query(`INSERT INTO scheduled_streams(run_id, date, start_min, end_min, host_id, host_name, brand, period, platform, fixed, edited)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,TRUE,TRUE)`,
+    [m.published_run_id, sale.date, sale.start_min, sale.end_min, host?.id ?? null, sale.host_name, sale.brand, (sale.period || 'BAU').toUpperCase(), sale.platform]);
+  await logStream(m.id, streamKey(sale), m.published_run_id, 'Added', `back to the schedule from its sales entry (${sale.host_name || 'no host'})`, user.email);
+  const { fmtDate } = await import('@/lib/format');
+  back(to, `Added to the schedule: ${sale.brand}, ${fmtDate(sale.date)}. Check its room and devices on the Schedule tab.`);
 }
 
 /** Clears the "availability updates" notice for the listed changes. */

@@ -25,7 +25,7 @@ import { loadMonthSales, hasSales, missingRate, type SaleRow } from '@/lib/sales
 import { money, splitHosts, whyNoRate } from '@/lib/earnings';
 import {
   updateMonthRules, addSaleDay, deleteSaleDay, addCommitment, saveCommitments, deleteCommitment,
-  saveSales, removeSale, deleteStreamFromSales,
+  saveSales, removeSale, deleteStreamFromSales, addSaleToSchedule,
   addPreplanned, deletePreplanned, deletePreplannedMany, updatePreplannedHost, setAvailabilityOpen, setAvailabilityCutoff, runSchedule, deleteMonth, unpublishMonth, deleteRun, deleteRuns,
 } from '../../actions';
 
@@ -273,7 +273,7 @@ async function PreplannedTab({ m, sp }: { m: MonthRow; sp: SP }) {
         <form id="bulk-pre" action={deletePreplannedMany} className="bulk-bar">
           <input type="hidden" name="monthId" value={m.id} />
           <span className="small muted">Tick streams to remove several at once.</span>
-          <BulkButton formId="bulk-pre" label="Remove selected" confirmText="Remove {n} pre-planned streams? This can't be undone." />
+          <BulkButton formId="bulk-pre" label="Delete selected" confirmText="Delete {n} pre-planned streams? This can't be undone." />
         </form>
       )}
       <div className="table-wrap" data-tour="preplanned">
@@ -316,7 +316,7 @@ async function PreplannedTab({ m, sp }: { m: MonthRow; sp: SP }) {
                 <td>
                   <form action={deletePreplanned}>
                     <input type="hidden" name="id" value={r.id} /><input type="hidden" name="monthId" value={m.id} />
-                    <ConfirmButton className="link danger" message="Remove this pre-planned stream?">Remove</ConfirmButton>
+                    <ConfirmButton className="link danger" message="Delete this pre-planned stream?">Delete</ConfirmButton>
                   </form>
                 </td>
               </tr>
@@ -726,7 +726,7 @@ async function SalesTab({ m, sp }: { m: MonthRow; sp: SP }) {
       {orphans.length > 0 && (
         <>
           <h2 id="orphans">Sales for streams no longer in the published schedule</h2>
-          <p className="small muted">These were entered for a stream that has since moved or been removed. They still count in the totals above; remove them if they&rsquo;re no longer right.</p>
+          <p className="small muted">These were entered for a stream that has since moved or been deleted. They still count in the totals above. <strong>Add to schedule</strong> puts the stream back in the published schedule with these sales; <strong>Delete</strong> deletes them if they&rsquo;re a duplicate.</p>
           <div className="table-wrap">
             <table className="compact">
               <thead><tr><th>Date</th><th>Time</th><th>Host</th><th>Brand</th><th>Platform</th><th className="num">Total GMV</th><th className="num">Talent fee</th><th></th></tr></thead>
@@ -735,11 +735,17 @@ async function SalesTab({ m, sp }: { m: MonthRow; sp: SP }) {
                   <tr key={o.saleId}>
                     <td>{fmtDate(o.date)}</td><td>{fmtRange(o.start_min, o.end_min)}</td><td>{o.host_name || '\u2014'}</td><td>{o.brand}</td><td>{o.platform}</td>
                     <td className="num">{money(o.result.totalGmv)}</td><td className="num">{money(o.result.fee)}</td>
-                    <td>
+                    <td className="nw">
+                      <span className="row-actions">
+                      <form action={addSaleToSchedule}>
+                        <input type="hidden" name="id" value={o.saleId!} /><input type="hidden" name="returnTo" value={returnTo} />
+                        <ConfirmButton className="link" message={`Add ${o.brand} on ${fmtDate(o.date)} ${fmtRange(o.start_min, o.end_min)}${o.host_name ? ' (' + o.host_name + ')' : ''} back to the published schedule?`}>Add to schedule</ConfirmButton>
+                      </form>
                       <form action={removeSale}>
                         <input type="hidden" name="id" value={o.saleId!} /><input type="hidden" name="returnTo" value={returnTo} />
-                        <ConfirmButton className="link danger" message="Remove this sales entry?">Remove</ConfirmButton>
+                        <ConfirmButton className="link danger" message="Delete these sales? The stream isn't in the published schedule, so this only deletes the sales entry.">Delete</ConfirmButton>
                       </form>
+                      </span>
                     </td>
                   </tr>
                 ))}
