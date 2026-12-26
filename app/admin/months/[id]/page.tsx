@@ -709,6 +709,7 @@ async function SalesTab({ m, sp }: { m: MonthRow; sp: SP }) {
           tt: r.tiktok_gmv == null ? '' : String(r.tiktok_gmv), sp: r.shopee_gmv == null ? '' : String(r.shopee_gmv),
           pay: r.pay_status, notes: r.notes, group: r.group,
           recordedFee: r.recorded_fee, feeBlank: r.fee_blank, recLabel: r.rate_label, recTier: r.tier_recorded,
+          fx: r.fee_exception == null ? '' : String(r.fee_exception), fxNote: r.fee_exception_note,
           noRate: r.group.length ? undefined : whyNoRate(rates, r),
         }))} />
 

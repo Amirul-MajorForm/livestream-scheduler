@@ -31,6 +31,8 @@ export interface SheetStream {
   rate_label: string;
   tier: string;
   fee: number | null;
+  /** The Talent Fee cell holds a number typed in by hand, not the sheet's formula: an exception. */
+  fee_typed: boolean;
   notes: string;
 }
 
@@ -206,7 +208,9 @@ function readSheet(ws: ExcelJS.Worksheet, head: NonNullable<ReturnType<typeof he
     let tt = p.includes('tiktok'), sp = p.includes('shopee');
     if (!tt && !sp) { tt = tiktokGmv != null; sp = shopeeGmv != null; }    // platform left blank: go by which GMV is filled in
     const statusNote = status && !PAY_STATUSES.some(x => x && x.toLowerCase() === status.toLowerCase()) ? `Sheet status: ${status}` : '';
-    let fee = money(col(row, 'talent fee'));
+    const feeCell = col(row, 'talent fee');
+    let fee = money(feeCell);
+    const feeTyped = typeof feeCell === 'number' || (typeof feeCell === 'string' && /^\s*\$?-?[\d,]*\.?\d+\s*$/.test(feeCell));
     if (fee == null && (tiktokGmv != null || shopeeGmv != null) && (tiktokGmv ?? 0) + (shopeeGmv ?? 0) === 0) fee = 0; // $0 sales: $0 fee (export drops a 0 result)
     // The sheet's Talent Fee is what the host is paid, the same basis as the app's talent rates
     // (150726_Reference Talent Base / Comms), so it's kept as it is.
@@ -230,7 +234,7 @@ function readSheet(ws: ExcelJS.Worksheet, head: NonNullable<ReturnType<typeof he
       shopee_gmv: shopeeGmv,
       rate_label: text(col(row, 'version')),
       tier: tier.toUpperCase() === 'NA' ? '' : tier,
-      fee,
+      fee, fee_typed: feeTyped && fee != null,
       notes: [text(col(row, 'notes')), statusNote, marker && marker.toUpperCase() !== 'MEGA' ? marker : ''].filter(Boolean).join(' \u00b7 ').slice(0, 500),
     });
   }

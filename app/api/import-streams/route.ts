@@ -10,6 +10,7 @@ import { loadRates } from '@/lib/rates';
 import { ratesCover } from '@/lib/earnings';
 
 export const maxDuration = 120;
+const TYPED_NOTE = 'Typed in the sheet';
 
 /**
  * Ops only. Multipart form: `file` (.xlsx), `year`, `mode` = "preview" | "import", and for import
@@ -115,27 +116,36 @@ export async function POST(req: Request) {
           };
           // The sheet's fee only matters where Payment rates don't cover the stream; elsewhere the rates work it out.
           const sheetFee = !ratesCover(rates, { date: st.date, brand: st.brand, period: st.period, platform: st.platform }, next.label);
-          const changed = !old || !same(old.tiktok_gmv, next.tiktok) || !same(old.shopee_gmv, next.shopee) || (sheetFee && !same(old.recorded_fee, next.fee))
+          // A fee typed into the sheet (not its formula) is an exception; one keyed in the app is kept.
+          const exc = s.fee_typed ? { fee: s.fee, note: TYPED_NOTE }
+            : old?.fee_exception != null && old.fee_exception_note !== TYPED_NOTE ? { fee: num(old.fee_exception), note: old.fee_exception_note as string }
+            : { fee: null, note: '' };
+          const excChanged = !same(old?.fee_exception ?? null, exc.fee);
+          const changed = !old || !same(old.tiktok_gmv, next.tiktok) || !same(old.shopee_gmv, next.shopee) || (sheetFee && !same(old.recorded_fee, next.fee)) || excChanged
             || old.pay_status !== next.pay || old.rate_label !== next.label || old.tier !== next.tier;
           if (!changed) { res.unchanged++; continue; }
           if (old) res.updated++; else res.added++;
           if (res.changes.length < 200) {
             const gmv = (t: number | null, p: number | null) => (t == null && p == null ? '-' : '$' + ((t ?? 0) + (p ?? 0)).toLocaleString('en-SG', { maximumFractionDigits: 2 }));
-            res.changes.push(`${label}: GMV ${old ? gmv(num(old.tiktok_gmv), num(old.shopee_gmv)) : '-'} → ${gmv(next.tiktok, next.shopee)}`
+            const g0 = old ? gmv(num(old.tiktok_gmv), num(old.shopee_gmv)) : '-', g1 = gmv(next.tiktok, next.shopee);
+            const gmvMoved = !old || !same(old.tiktok_gmv, next.tiktok) || !same(old.shopee_gmv, next.shopee);
+            res.changes.push(`${label}: ${gmvMoved ? `GMV ${g0} → ${g1}` : `GMV ${g1}`}`
               + (sheetFee && old && !same(old.recorded_fee, next.fee) ? `, sheet fee (no Payment rate covers it) ${old.recorded_fee == null ? 'none' : '$' + num(old.recorded_fee)} → ${next.fee == null ? 'none' : '$' + next.fee}` : '')
-              + (old && old.pay_status !== next.pay ? `, ${old.pay_status || 'no status'} → ${next.pay}` : ''));
+              + (old && old.pay_status !== next.pay ? `, ${old.pay_status || 'no status'} → ${next.pay}` : '')
+              + (excChanged ? (exc.fee != null ? `, fee exception $${exc.fee} (typed in the sheet)` : ', fee exception removed (the sheet uses the formula again)') : ''));
           }
           if (!apply) continue;
           await c.query(`INSERT INTO stream_sales (month_id, date, start_min, brand, platform, host_name, end_min, period, tiktok_gmv, shopee_gmv,
-              pay_status, notes, updated_by, rate_label, tier, recorded_fee, fee_blank, source)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'sheet')
+              pay_status, notes, updated_by, rate_label, tier, recorded_fee, fee_blank, source, fee_exception, fee_exception_note)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'sheet',$18,$19)
             ON CONFLICT (month_id, date, start_min, brand, platform, host_name) DO UPDATE SET
               tiktok_gmv = EXCLUDED.tiktok_gmv, shopee_gmv = EXCLUDED.shopee_gmv, pay_status = EXCLUDED.pay_status,
               notes = CASE WHEN EXCLUDED.notes <> '' THEN EXCLUDED.notes ELSE stream_sales.notes END,
               updated_by = EXCLUDED.updated_by, updated_at = now(), rate_label = EXCLUDED.rate_label, tier = EXCLUDED.tier,
-              recorded_fee = EXCLUDED.recorded_fee, fee_blank = EXCLUDED.fee_blank, source = 'sheet'`,
+              recorded_fee = EXCLUDED.recorded_fee, fee_blank = EXCLUDED.fee_blank, source = 'sheet',
+              fee_exception = EXCLUDED.fee_exception, fee_exception_note = EXCLUDED.fee_exception_note`,
             [m.id, st.date, st.start_min, st.brand, st.platform, st.host_name || '', st.end_min, st.period, next.tiktok, next.shopee,
-              next.pay, s.notes, user.id, next.label, next.tier, next.fee, feeBlank]);
+              next.pay, s.notes, user.id, next.label, next.tier, next.fee, feeBlank, exc.fee, exc.note]);
         }
       }
     };
@@ -180,15 +190,17 @@ export async function POST(req: Request) {
         if (seen.has(k)) continue; // two identical rows: the first one's sales are kept
         seen.add(k);
         await c.query(`INSERT INTO stream_sales (month_id, date, start_min, brand, platform, host_name, end_min, period, tiktok_gmv, shopee_gmv,
-            pay_status, notes, updated_by, rate_label, tier, recorded_fee, fee_blank, source)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'sheet')
+            pay_status, notes, updated_by, rate_label, tier, recorded_fee, fee_blank, source, fee_exception, fee_exception_note)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'sheet',$18,$19)
           ON CONFLICT (month_id, date, start_min, brand, platform, host_name) DO UPDATE SET
             end_min = EXCLUDED.end_min, period = EXCLUDED.period, tiktok_gmv = EXCLUDED.tiktok_gmv, shopee_gmv = EXCLUDED.shopee_gmv,
             pay_status = EXCLUDED.pay_status, notes = EXCLUDED.notes, updated_by = EXCLUDED.updated_by, updated_at = now(),
-            rate_label = EXCLUDED.rate_label, tier = EXCLUDED.tier, recorded_fee = EXCLUDED.recorded_fee, fee_blank = EXCLUDED.fee_blank, source = 'sheet'`,
+            rate_label = EXCLUDED.rate_label, tier = EXCLUDED.tier, recorded_fee = EXCLUDED.recorded_fee, fee_blank = EXCLUDED.fee_blank, source = 'sheet',
+            fee_exception = EXCLUDED.fee_exception, fee_exception_note = EXCLUDED.fee_exception_note`,
           [m.id, s.date, s.start_min, s.brand, s.platform, s.host_name, s.end_min, s.period, s.tiktok_gmv, s.shopee_gmv,
             s.pay_status, s.notes, user.id, s.rate_label, s.tier, s.fee,
-            s.fee == null && (s.tiktok_gmv != null || s.shopee_gmv != null)]);
+            s.fee == null && (s.tiktok_gmv != null || s.shopee_gmv != null),
+            s.fee_typed ? s.fee : null, s.fee_typed ? TYPED_NOTE : '']);
         sales++;
       }
       return { runId: run.id as number, sales };

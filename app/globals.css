@@ -1263,3 +1263,11 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .canc-grid td.num, .canc-grid th.num { text-align: right; white-space: nowrap; }
 .canc-grid td.zero { color: var(--muted); }
 .canc-heat { display: inline-block; min-width: 44px; padding: 2px 6px; border-radius: 6px; color: #450a0a; font-weight: 600; }
+/* Sales: click a fee to key in an exception */
+.fee-cell { white-space: nowrap; }
+.fee-btn { background: none; border: 0; padding: 2px 4px; margin: -2px -4px; font: inherit; color: inherit; cursor: pointer; border-radius: 6px; }
+.fee-btn:hover { background: var(--hover, rgba(0,0,0,.05)); }
+.fx-mark { color: #b45309; }
+.fx-edit { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; min-width: 190px; }
+.fx-edit .w-notes { width: 190px; }
+.fx-actions { display: flex; gap: 10px; }

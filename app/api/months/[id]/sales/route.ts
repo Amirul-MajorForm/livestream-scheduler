@@ -22,7 +22,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const lines = [head.join(',')];
   for (const r of [...rows, ...orphans]) {
     const nh = Math.max(1, splitHosts(r.host_name).length);
-    const x = r.result, rate = x.rate, entered = r.tiktok_gmv != null || r.shopee_gmv != null || r.recorded_fee != null;
+    const x = r.result, rate = x.rate, entered = r.tiktok_gmv != null || r.shopee_gmv != null || r.recorded_fee != null || r.fee_exception != null;
     lines.push([r.date, formatTime(r.start_min), formatTime(r.end_min), r.host_name, r.brand, r.period, r.platform, r.status,
       n2(r.tiktok_gmv), n2(r.shopee_gmv), entered ? n2(x.totalGmv) : '', x.hours, entered ? n2(x.gmvPerHour) : '',
       rate?.label ?? (r.rate_label || 'No rate'), rate ? (rate.method === 'split' ? 'Split comms' : 'Base + Comms') : '', rate?.tier ?? r.tier_recorded,

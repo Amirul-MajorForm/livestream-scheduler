@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import MultiFilter from './MultiFilter';
 import { MULTI_SEP, splitMulti } from '@/lib/multi';
-import { computeFee, withRecordedFee, money, pctLabel, splitHosts, PAY_STATUSES, type Rate, type FeeResult } from '@/lib/earnings';
+import { computeFee, withRecordedFee, withException, money, pctLabel, splitHosts, PAY_STATUSES, type Rate, type FeeResult } from '@/lib/earnings';
 import { fmtRange } from '@/lib/format';
 import PlatformTag from './PlatformTag';
 import BrandPill from './BrandPill';
@@ -30,11 +30,15 @@ export interface SalesRowIn {
   feeBlank: boolean;
   recLabel: string;
   recTier: string;
+  /** A fee keyed in by hand for this stream ('' = none), and why. */
+  fx: string;
+  fxNote: string;
   /** Why no rate applies (when none does). */
   noRate?: string;
 }
 
-type Calc = { r: SalesRowIn; v: { tt: string; sp: string; pay: string; notes: string }; bad: boolean; entered: boolean; res: FeeResult | null };
+type Vals = { tt: string; sp: string; pay: string; notes: string; fx: string; fxn: string };
+type Calc = { r: SalesRowIn; v: Vals; bad: boolean; entered: boolean; res: FeeResult | null };
 type SortKey = 'date' | 'host' | 'brand' | 'period' | 'platform' | 'tt' | 'sp' | 'total' | 'gph' | 'rate' | 'fee' | 'pay' | 'notes';
 
 const toNum = (x: string) => { const t = x.replace(/[$,\s]/g, ''); return t === '' ? null : Number(t); };
@@ -57,9 +61,10 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
   colors: Record<string, string>;
   initial: SalesFilter;
 }) {
-  const [vals, setVals] = useState(() => Object.fromEntries(rows.map(r => [r.id, { tt: r.tt, sp: r.sp, pay: r.pay, notes: r.notes }])));
+  const [vals, setVals] = useState<Record<number, Vals>>(() => Object.fromEntries(rows.map(r => [r.id, { tt: r.tt, sp: r.sp, pay: r.pay, notes: r.notes, fx: r.fx, fxn: r.fxNote }])));
+  const [editFee, setEditFee] = useState<number | null>(null);
   const [dirty, setDirty] = useState(false);
-  const set = (id: number, k: 'tt' | 'sp' | 'pay' | 'notes', v: string) => { setVals(p => ({ ...p, [id]: { ...p[id], [k]: v } })); setDirty(true); };
+  const set = (id: number, k: keyof Vals, v: string) => { setVals(p => ({ ...p, [id]: { ...p[id], [k]: v } })); setDirty(true); };
 
   // Filters and sort (in the browser, so nothing typed is lost when they change).
   const [f, setF] = useState<SalesFilter>(initial);
@@ -72,8 +77,11 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
     const tt = toNum(v.tt), sp = toNum(v.sp);
     const bad = (tt != null && !(tt >= 0)) || (sp != null && !(sp >= 0));
     const keepRecorded = (r.recordedFee != null || r.feeBlank) && v.tt === r.tt && v.sp === r.sp;
-    const res = bad ? null : computeFee(r.group, { ...r, tiktok_gmv: tt, shopee_gmv: sp });
-    return { r, v, bad, entered: tt != null || sp != null || keepRecorded, res: res && keepRecorded ? withRecordedFee(res, r.recordedFee, r.feeBlank) : res };
+    const fx = toNum(v.fx);
+    const badFx = fx != null && !(fx >= 0);
+    const res0 = bad || badFx ? null : computeFee(r.group, { ...r, tiktok_gmv: tt, shopee_gmv: sp });
+    const res1 = res0 && keepRecorded ? withRecordedFee(res0, r.recordedFee, r.feeBlank) : res0;
+    return { r, v, bad: bad || badFx, entered: tt != null || sp != null || keepRecorded || fx != null, res: res1 ? withException(res1, fx, v.fxn) : res1 };
   }), [rows, vals]);
 
   const hosts = useMemo(() => [...new Set(rows.flatMap(r => splitHosts(r.host_name)))].sort(), [rows]);
@@ -257,7 +265,7 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
               const hasTT = p.includes('tiktok'), hasSP = p.includes('shopee');
               const newDay = !hidden && sort.key === 'date' && i > 0 && visible[i - 1]?.r.date !== r.date;
               const rate = res?.rate;
-              const tip = res?.recorded ? [
+              const tip = res?.exception != null ? `Fee exception: ${money(res.fee)} keyed in for this stream${res.exception ? '\n' + res.exception : ''}.\nIt replaces Payment rates. Click the fee to change or remove it.` : res?.recorded ? [
                 r.feeBlank ? 'The sheet has no fee for this stream (e.g. a creator deal).' : `Fee as recorded in the sheet${r.recLabel ? ' (' + r.recLabel + (r.recTier ? ' · ' + r.recTier : '') + ')' : ''}.`,
                 'Change the GMV and it’s worked out again from Payment rates.',
               ].join('\n') : rate ? [
@@ -297,7 +305,24 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
                     : rate
                     ? <span className="rate-cell">{rate.tier ? <strong>{rate.tier}</strong> : null}{rate.tier && rate.label ? ' · ' : ''}{rate.label}</span>
                     : <span className="badge bad tip">No rate</span>}</td>
-                  <td className="num"><strong>{bad ? <span className="badge bad">Not a number</span> : entered ? money(res?.fee) : '—'}</strong>{res?.recorded && entered ? <span className="rec-mark" title="Recorded in the sheet">s</span> : null}</td>
+                  <td className="num fee-cell">
+                    <input type="hidden" name={'fx_' + r.id} value={v.fx} /><input type="hidden" name={'fxn_' + r.id} value={v.fxn} />
+                    {editFee === r.id ? (
+                      <div className="fx-edit">
+                        <input value={v.fx} onChange={e => set(r.id, 'fx', e.target.value)} inputMode="decimal" className="w-money" placeholder="Fee $" autoFocus aria-label="Exception fee" />
+                        <input value={v.fxn} onChange={e => set(r.id, 'fxn', e.target.value)} className="w-notes" placeholder="Reason (e.g. agreed flat fee)" aria-label="Reason for the exception" />
+                        <span className="fx-actions">
+                          <button type="button" className="link" onClick={() => setEditFee(null)}>Done</button>
+                          {(v.fx || v.fxn) && <button type="button" className="link" onClick={() => { set(r.id, 'fx', ''); set(r.id, 'fxn', ''); setEditFee(null); }}>Use rates</button>}
+                        </span>
+                      </div>
+                    ) : (
+                      <button type="button" className="fee-btn" onClick={() => setEditFee(r.id)} title="Key in an exception fee for this stream">
+                        <strong>{bad ? <span className="badge bad">Not a number</span> : entered ? money(res?.fee) : '—'}</strong>
+                        {res?.exception != null ? <span className="rec-mark fx-mark">ex</span> : res?.recorded && entered ? <span className="rec-mark" title="Recorded in the sheet">s</span> : null}
+                      </button>
+                    )}
+                  </td>
                   <td>
                     <select name={'st_' + r.id} value={v.pay} onChange={e => set(r.id, 'pay', e.target.value)} className="w-pay" aria-label="Payment status">
                       {PAY_STATUSES.map(s => <option key={s} value={s}>{s || '—'}</option>)}

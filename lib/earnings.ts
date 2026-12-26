@@ -56,6 +56,7 @@ export interface FeeResult {
   fee: number | null;    // talent fee
   reason?: string;       // why there's no fee
   recorded?: boolean;    // fee as recorded in the imported sheet
+  exception?: string;    // a fee keyed in by hand for this stream: its reason ('' if none given)
 }
 
 export const streamTypeOf = (platform: string): 'tiktok' | 'shopee' | 'dual' => {
@@ -121,6 +122,12 @@ export function withRecordedFee(res: FeeResult, recordedFee: number | null, blan
   const a = res.rate?.agency_comms;
   return { ...res, fee: recordedFee, agency: a != null && a < 1 ? round2(recordedFee * a / (1 - a)) : null,
     gross: a != null && a < 1 ? round2(recordedFee / (1 - a)) : null, recorded: true, reason: undefined };
+}
+
+/** A fee keyed in by hand for one stream: it replaces whatever the rates or the sheet say. */
+export function withException(res: FeeResult, fee: number | null, note = ''): FeeResult {
+  if (fee == null) return res;
+  return { ...res, fee, agency: null, gross: null, recorded: false, exception: note, reason: undefined };
 }
 
 export function computeFee(group: Rate[], s: SaleInput): FeeResult {
