@@ -1516,3 +1516,25 @@ export async function markHostPaid(f: FormData) {
   revalidatePath('/admin/payments');
   back(returnTo, `${host}${brand ? ' · ' + brand : ''}: ${due.length} stream${due.length === 1 ? '' : 's'} (${fmtMoney(total)}) marked Paid`);
 }
+
+/**
+ * Sales tab: delete a stream from the published schedule, with any sales entered for it.
+ * Submitted by the row's Delete button inside the sales form (name "del" = the stream's id).
+ */
+export async function deleteStreamFromSales(f: FormData) {
+  const user = await requireAdmin();
+  const monthId = Number(s(f, 'monthId')), id = Number(s(f, 'del'));
+  const to = s(f, 'returnTo').startsWith('/admin/months/') ? s(f, 'returnTo') : `/admin/months/${monthId}?tab=sales`;
+  const m = await one<MonthRow>('SELECT * FROM months WHERE id = $1', [monthId]);
+  const st = m?.published_run_id ? await streamRow(id, m.published_run_id) : null;
+  if (!m || !st) back(to, 'That stream is no longer in the published schedule', 'bad');
+  await tx(async c => {
+    await c.query('DELETE FROM scheduled_streams WHERE id = $1 AND run_id = $2', [id, m!.published_run_id]);
+    await c.query('DELETE FROM stream_sales WHERE month_id = $1 AND date = $2 AND start_min = $3 AND brand = $4 AND platform = $5 AND host_name = $6',
+      [monthId, st!.date, st!.start_min, st!.brand, st!.platform, st!.host_name || '']);
+  });
+  await logStream(st!.month_id, streamKey(st!), m!.published_run_id, 'Removed', `from the Sales tab (${st!.host_name || 'no host'}), with its sales`, user.email);
+  const cancelled = st!.status === 'confirmed' ? await cancelDroppedInvites(m!.published_run_id) : '';
+  const { fmtDate } = await import('@/lib/format');
+  back(to, `Stream deleted: ${st!.brand}, ${fmtDate(st!.date)}${st!.host_name ? ' (' + st!.host_name + ')' : ''}.` + cancelled);
+}

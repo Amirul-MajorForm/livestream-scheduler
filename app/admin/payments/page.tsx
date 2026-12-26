@@ -6,6 +6,8 @@ import { MONTH_NAMES, fmtDate, fmtRange } from '@/lib/format';
 import { paymentMonths, loadPayLines, addLine, emptyTotals, type PayLine, type PayTotals } from '@/lib/hostPayments';
 import FilterForm from '@/components/FilterForm';
 import SortTable from '@/components/SortTable';
+import RememberPaymentsUrl from '@/components/RememberPaymentsUrl';
+import { Suspense } from 'react';
 import BrandPill from '@/components/BrandPill';
 import PlatformTag from '@/components/PlatformTag';
 import Flash from '@/components/Flash';
@@ -56,7 +58,7 @@ export default async function HostPaymentsPage({ searchParams }: { searchParams:
   const brandData: PBrand[] = [...byBrand].sort((a, b) => az(a[0], b[0])).map(([brand, x]) => ({
     brand, color: colors[brand], t: x.t,
     hosts: [...x.hosts].sort((a, c) => az(a[0], c[0])).map(([host, h]) => ({ host, t: h.t, lines: h.lines.map(l => ({
-      href: l.streamId ? `/admin/months/${m.id}?tab=sales${l.host === 'No host' ? '' : '&sh=' + encodeURIComponent(l.host)}&sb=${encodeURIComponent(l.brand)}&df=${l.date}&dt=${l.date}&fs=${l.streamId}` : `/admin/months/${m.id}?tab=sales#orphans`,
+      href: l.streamId ? `/admin/months/${m.id}?tab=sales${l.host === 'No host' ? '' : '&sh=' + encodeURIComponent(l.host)}&sb=${encodeURIComponent(l.brand)}&df=${l.date}&dt=${l.date}&fs=${l.streamId}&from=payments` : `/admin/months/${m.id}?tab=sales&from=payments#orphans`,
       orphan: l.streamId == null,
       dateLabel: fmtDate(l.date), start_min: l.start_min, end_min: l.end_min, platform: l.platform, period: l.period, coHosts: l.coHosts,
       hours: l.hours, gmv: l.gmv, fee: l.fee, state: l.state, payStatus: l.payStatus, exception: l.exception })) })),
@@ -84,6 +86,7 @@ export default async function HostPaymentsPage({ searchParams }: { searchParams:
         </div>
       </div>
 
+      <Suspense><RememberPaymentsUrl /></Suspense>
       <Flash sp={sp} />
       <FilterForm className="sales-filters">
         <select name="m" defaultValue={key(m)} aria-label="Month">
@@ -104,7 +107,7 @@ export default async function HostPaymentsPage({ searchParams }: { searchParams:
         <div className="kpi"><div className="lab">Hosts</div><div className="v">{byHost.size}</div><div className="s">{tot.streams} stream shares &middot; {r1(tot.hours)} h</div></div>
         <div className="kpi tip" data-tip="Streams that have happened but have no sales entered: their fee will be added once GMV is entered on the Sales tab."><div className="lab">Awaiting sales</div><div className="v">{tot.awaiting}</div><div className="s">{awaitingHosts.length ? `${awaitingHosts.length} host${awaitingHosts.length === 1 ? '' : 's'}` : 'all entered'}</div></div>
       </div>
-      {orphanCount > 0 && <div className="notice warn slim">{orphanCount} sales entr{orphanCount === 1 ? 'y doesn’t' : 'ies don’t'} match a stream in the published schedule: they were entered before the stream&rsquo;s time, platform, brand or host changed, so a host may be counted twice. They&rsquo;re marked <span className="badge bad">Not in schedule</span> below; review and remove duplicates on the <Link href={`/admin/months/${m.id}?tab=sales#orphans`}>Sales tab</Link>.</div>}
+      {orphanCount > 0 && <div className="notice warn slim">{orphanCount} sales entr{orphanCount === 1 ? 'y doesn’t' : 'ies don’t'} match a stream in the published schedule: they were entered before the stream&rsquo;s time, platform, brand or host changed, so a host may be counted twice. They&rsquo;re marked <span className="badge bad">Not in schedule</span> below; review and remove duplicates on the <Link href={`/admin/months/${m.id}?tab=sales&from=payments#orphans`}>Sales tab</Link>.</div>}
       {tot.nofee > 0 && <div className="notice warn slim">{tot.nofee} stream{tot.nofee === 1 ? ' has' : 's have'} sales but no fee (no Payment rate fits). <Link href={q({ st: 'nofee' })}>Show them</Link>, then add the rate or key in a fee exception on the <Link href={`/admin/months/${m.id}?tab=sales`}>Sales tab</Link>.</div>}
 
       <div className="card">
@@ -115,7 +118,7 @@ export default async function HostPaymentsPage({ searchParams }: { searchParams:
       <div className="card">
         <h2 style={{ marginTop: 0 }}>By host (all brands)</h2>
         <div className="table-wrap sticky-matrix pay-table">
-          <SortTable initial={{ col: 0, dir: 'asc' }}
+          <SortTable initial={{ col: 0, dir: 'asc' }} storageKey="payments-hosts"
             cols={[{ label: 'Host' }, { label: 'Brands', sortable: false }, { label: 'Streams', num: true }, { label: 'Hours', num: true }, { label: 'GMV', num: true },
               { label: 'Talent fee', num: true }, { label: 'Paid', num: true }, { label: 'Still to pay', num: true },
               { label: 'Awaiting sales', num: true, tip: "Streams that have happened but have no sales entered yet, so their fee isn't worked out." }, { label: '', sortable: false }]}
@@ -152,7 +155,7 @@ export default async function HostPaymentsPage({ searchParams }: { searchParams:
                 {lines.map((l, i) => (
                   <tr key={i}>
                     <td className="nw">{l.streamId
-                      ? <Link href={`/admin/months/${m.id}?tab=sales${l.host === 'No host' ? '' : '&sh=' + encodeURIComponent(l.host)}&sb=${encodeURIComponent(l.brand)}&df=${l.date}&dt=${l.date}&fs=${l.streamId}`}>{fmtDate(l.date)} <span className="muted">{fmtRange(l.start_min, l.end_min)}</span></Link>
+                      ? <Link href={`/admin/months/${m.id}?tab=sales${l.host === 'No host' ? '' : '&sh=' + encodeURIComponent(l.host)}&sb=${encodeURIComponent(l.brand)}&df=${l.date}&dt=${l.date}&fs=${l.streamId}&from=payments`}>{fmtDate(l.date)} <span className="muted">{fmtRange(l.start_min, l.end_min)}</span></Link>
                       : <>{fmtDate(l.date)} <span className="muted">{fmtRange(l.start_min, l.end_min)}</span></>}</td>
                     <td><BrandPill brand={l.brand} color={colors[l.brand]} /></td>
                     <td><PlatformTag platform={l.platform} short /></td>

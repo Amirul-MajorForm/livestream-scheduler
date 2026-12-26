@@ -1,5 +1,6 @@
 import { SESSION_HOURS, platformCount } from '@/lib/brandStats';
 import Link from 'next/link';
+import BackToPayments from '@/components/BackToPayments';
 import { notFound } from 'next/navigation';
 import { query, one } from '@/lib/db';
 import { getMonth, monthLabel, monthRange, type MonthRow } from '@/lib/data';
@@ -24,7 +25,7 @@ import { loadMonthSales, hasSales, missingRate, type SaleRow } from '@/lib/sales
 import { money, splitHosts, whyNoRate } from '@/lib/earnings';
 import {
   updateMonthRules, addSaleDay, deleteSaleDay, addCommitment, saveCommitments, deleteCommitment,
-  saveSales, removeSale,
+  saveSales, removeSale, deleteStreamFromSales,
   addPreplanned, deletePreplanned, deletePreplannedMany, updatePreplannedHost, setAvailabilityOpen, setAvailabilityCutoff, runSchedule, deleteMonth, unpublishMonth, deleteRun, deleteRuns,
 } from '../../actions';
 
@@ -38,7 +39,7 @@ const TABS = [
 ] as const;
 const PLATFORMS = ['TikTok', 'Shopee', 'TikTok & Shopee'];
 
-type SP = { tab?: string; host?: string; sh?: string; sb?: string; pf?: string; pp?: string; df?: string; dt?: string; ps?: string; paste?: string; upload?: string; sort?: string; dir?: string; ok?: string; bad?: string; t?: string; fs?: string };
+type SP = { tab?: string; host?: string; sh?: string; sb?: string; pf?: string; pp?: string; df?: string; dt?: string; ps?: string; paste?: string; upload?: string; sort?: string; dir?: string; ok?: string; bad?: string; t?: string; fs?: string; from?: string };
 
 export default async function MonthPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
   const { id } = await params;
@@ -641,7 +642,7 @@ async function SalesTab({ m, sp }: { m: MonthRow; sp: SP }) {
   const colors = await loadBrandColors(rows.map(r => r.brand));
   // Mega streams imported from the sheet carry no sale name: take it from the sale day on that date.
   const saleOnDay = new Map(saleDays.map(x => [Number(x.day), String(x.name)]));
-  const returnTo = `/admin/months/${m.id}?tab=sales`;
+  const returnTo = `/admin/months/${m.id}?tab=sales${sp.from === 'payments' ? '&from=payments' : ''}`;
 
   // Earnings per host and per brand (the whole month).
   // A stream with two hosts ("Esther, Naomi") counts in full for each host's streams and hours,
@@ -699,9 +700,11 @@ async function SalesTab({ m, sp }: { m: MonthRow; sp: SP }) {
           <Link className="btn" href="/admin/analysis">Analysis</Link>
         </span>
       </div>
+      {sp.from === 'payments' && <BackToPayments />}
       <SalesTable
         key={(sp.t || 'sales') + (sp.fs || '')}
         focusId={sp.fs ? Number(sp.fs) : undefined}
+        deleteAction={deleteStreamFromSales}
         monthId={m.id} returnTo={returnTo} action={saveSales} colors={colors}
         initial={{ host: sp.sh || '', brand: sp.sb || '', period: sp.pp || '', platform: sp.pf || '', from: sp.df || '', to: sp.dt || '', pay: sp.ps || '' }}
         rows={rows.map(r => ({

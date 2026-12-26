@@ -53,7 +53,9 @@ export interface SalesFilter { host: string; brand: string; period: string; plat
 /** URL query keys for the filters, so a save brings you back to the same view. */
 export const FILTER_KEYS: Record<keyof SalesFilter, string> = { host: 'sh', brand: 'sb', period: 'pp', platform: 'pf', from: 'df', to: 'dt', pay: 'ps' };
 
-export default function SalesTable({ rows, monthId, returnTo, action, colors, initial, focusId }: {
+export default function SalesTable({ rows, monthId, returnTo, action, colors, initial, focusId, deleteAction }: {
+  /** Deletes a stream (and its sales) from the published schedule. */
+  deleteAction?: (f: FormData) => Promise<void>;
   /** A stream to highlight and scroll to (linked from Host payments). */
   focusId?: number;
   rows: SalesRowIn[];
@@ -191,6 +193,7 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
   return (
     <form action={action} onSubmit={() => setDirty(false)} ref={formRef}>
       <input type="hidden" name="monthId" value={monthId} />
+      {deleteAction && <input type="hidden" name="del" defaultValue="" />}
       <input type="hidden" name="returnTo" value={back} />
 
       <div className="sales-filters">
@@ -259,7 +262,7 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
               <Th k="date">Date &amp; time</Th><Th k="host">Host</Th><Th k="brand">Brand</Th><Th k="period">Period</Th><Th k="platform">Platform</Th>
               <Th k="tt" num>TikTok GMV</Th><Th k="sp" num>Shopee GMV</Th><Th k="total" num>Total</Th>
               <Th k="gph" num tip="Total GMV per stream hour (per platform-hour for a both-platforms rate). Picks the tier.">GMV/h</Th>
-              <Th k="rate">Rate</Th><Th k="fee" num>Talent fee</Th><Th k="pay">Payment</Th><Th k="notes">Notes</Th>
+              <Th k="rate">Rate</Th><Th k="fee" num>Talent fee</Th><Th k="pay">Payment</Th><Th k="notes">Notes</Th>{deleteAction && <th />}
             </tr>
           </thead>
           <tbody>
@@ -334,10 +337,21 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
                     </select>
                   </td>
                   <td><input name={'nt_' + r.id} value={v.notes} onChange={e => set(r.id, 'notes', e.target.value)} className="w-notes" aria-label="Notes" /></td>
+                  {deleteAction && <td>
+                    <button type="submit" formAction={deleteAction} className="icon-del" title="Delete this stream" aria-label={`Delete ${r.brand} ${r.dateLabel}`}
+                      onClick={e => {
+                        const msg = `Delete ${r.brand} on ${r.dateLabel} ${fmtRange(r.start_min, r.end_min)}${r.host_name ? ' (' + r.host_name + ')' : ''}?\n\nIt's removed from the published schedule along with any sales entered for it. To keep a record of a cancellation, cancel it on the schedule instead.`
+                          + (dirty ? '\n\nYou have unsaved changes on this page: they will be lost.' : '');
+                        if (!confirm(msg)) { e.preventDefault(); return; }
+                        // The clicked button's value isn't sent with a form action, so pass the stream in a field.
+                        const fld = e.currentTarget.form?.elements.namedItem('del') as HTMLInputElement | null;
+                        if (fld) fld.value = String(r.id);
+                      }}>🗑</button>
+                  </td>}
                 </tr>
               );
             })}
-            {!visible.length && <tr><td colSpan={14} className="muted">No streams match these filters.</td></tr>}
+            {!visible.length && <tr><td colSpan={15} className="muted">No streams match these filters.</td></tr>}
           </tbody>
         </table>
       </div>

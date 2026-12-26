@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { money } from '@/lib/earnings';
 import { fmtRange } from '@/lib/format';
@@ -56,6 +56,25 @@ export default function PaymentsTable({ brands, monthId, returnTo, markPaid }: {
   );
   const allClosed = brands.length > 0 && brands.every(b => closed.has(b.brand));
 
+  // Remember the view (sort, collapsed brands, opened hosts, scroll) for this browser tab, so coming back
+  // from the Sales tab puts you where you were.
+  const wrap = useRef<HTMLDivElement>(null);
+  const loaded = useRef(false);
+  useEffect(() => {
+    try {
+      const v = JSON.parse(sessionStorage.getItem('payments-view') || 'null');
+      if (v) { if (v.sort) setSort(v.sort); setClosed(new Set(v.closed || [])); setOpen(new Set(v.open || []));
+        requestAnimationFrame(() => { if (wrap.current) wrap.current.scrollTop = v.scroll || 0; if (v.pageY) window.scrollTo(0, v.pageY); }); }
+    } catch { /* ignore */ }
+    loaded.current = true;
+  }, []);
+  const save = () => {
+    if (!loaded.current) return;
+    sessionStorage.setItem('payments-view', JSON.stringify({ sort, closed: [...closed], open: [...open], scroll: wrap.current?.scrollTop || 0, pageY: window.scrollY }));
+  };
+  useEffect(save, [sort, closed, open]);
+  const remember = () => { save(); sessionStorage.setItem('payments-return', window.location.pathname + window.location.search); };
+
   const nums = (t: PTotals) => <>
     <td className="num">{t.streams}</td>
     <td className="num">{r1(t.hours)}</td>
@@ -79,7 +98,7 @@ export default function PaymentsTable({ brands, monthId, returnTo, markPaid }: {
         <button type="button" className="link small" onClick={() => setClosed(allClosed ? new Set() : new Set(brands.map(b => b.brand)))}>{allClosed ? 'Expand all brands' : 'Collapse all brands'}</button>
         <button type="button" className="link small" onClick={() => setOpen(open.size ? new Set() : new Set(brands.flatMap(b => b.hosts.map(h => b.brand + '|' + h.host))))}>{open.size ? 'Hide all streams' : 'Show all streams'}</button>
       </div>
-      <div className="table-wrap sticky-matrix pay-table">
+      <div className="table-wrap sticky-matrix pay-table" ref={wrap} onScroll={save}>
         <table className="compact">
           <thead><tr>
             <th aria-sort={sort.k === 'name' ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>{sortBtn('name', 'Brand / host')}</th>
@@ -113,7 +132,7 @@ export default function PaymentsTable({ brands, monthId, returnTo, markPaid }: {
                         {isOpen && h.lines.map((l, i) => (
                           <tr key={k + i} className="pay-line">
                             <td style={{ paddingLeft: 56 }} className="nw">
-                              {l.href ? <Link href={l.href} className="pay-stream-link" title="Open this stream on the Sales tab">{l.dateLabel} <span className="muted">{fmtRange(l.start_min, l.end_min)}</span></Link>
+                              {l.href ? <Link href={l.href} className="pay-stream-link" title="Open this stream on the Sales tab" onClick={remember}>{l.dateLabel} <span className="muted">{fmtRange(l.start_min, l.end_min)}</span></Link>
                                 : <>{l.dateLabel} <span className="muted">{fmtRange(l.start_min, l.end_min)}</span></>}
                               {' '}<PlatformTag platform={l.platform} short />{l.period === 'MEGA' && <span className="badge mega">Mega</span>}
                               {l.coHosts.length > 0 && <span className="small muted"> with {l.coHosts.join(', ')}</span>}

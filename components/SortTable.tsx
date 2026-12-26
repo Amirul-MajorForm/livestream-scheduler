@@ -1,12 +1,14 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 export interface SortCol { label: React.ReactNode; num?: boolean; tip?: string; sortable?: boolean }
 export interface SortRow { key: string; cells: React.ReactNode[]; sort: (string | number | null)[]; className?: string }
 
 /** A table whose columns sort on click (click again to reverse). Rows and cells are rendered on the server. */
-export default function SortTable({ cols, rows, foot, initial, className }: {
+export default function SortTable({ cols, rows, foot, initial, className, storageKey }: {
+  /** Remember the sort for this browser tab under this key. */
+  storageKey?: string;
   cols: SortCol[];
   rows: SortRow[];
   foot?: React.ReactNode[];
@@ -14,6 +16,11 @@ export default function SortTable({ cols, rows, foot, initial, className }: {
   className?: string;
 }) {
   const [sort, setSort] = useState(initial ?? { col: 0, dir: 'asc' as const });
+  useEffect(() => {
+    if (!storageKey) return;
+    try { const v = JSON.parse(sessionStorage.getItem('sort:' + storageKey) || 'null'); if (v && typeof v.col === 'number') setSort(v); } catch { /* ignore */ }
+  }, [storageKey]);
+  useEffect(() => { if (storageKey) sessionStorage.setItem('sort:' + storageKey, JSON.stringify(sort)); }, [storageKey, sort]);
   const sorted = useMemo(() => {
     const { col, dir } = sort;
     const m = dir === 'asc' ? 1 : -1;
