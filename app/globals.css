@@ -726,7 +726,8 @@ details.section h3 { font-size: 13px; }
 .edit-actions { display: flex; gap: 8px; align-items: center; }
 
 /* Host schedule list with sales and earnings */
-.slist.with-earn .slist-row { grid-template-columns: 84px 92px minmax(190px, 1.8fr) 112px minmax(64px, .6fr) minmax(70px, .7fr) 96px 160px 104px; }
+.slist.with-earn .slist-row { grid-template-columns: 78px 84px minmax(110px, 1.4fr) 72px minmax(78px, .9fr) minmax(52px, .5fr) 82px minmax(140px, 150px) 98px; gap: 6px; }
+.slist.with-earn .slist-row .p .plat, .slist.with-earn .slist-row .s .small { font-size: 11px; }
 .slist-row .num { text-align: right; font-variant-numeric: tabular-nums; }
 .slist-row .e { display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
 .slist-row .b .brand-pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
@@ -1315,3 +1316,8 @@ tr.focus-row td { background: var(--accent-light) !important; box-shadow: inset 
 .sb-bottom { flex-shrink: 0; }
 .confidential-note { margin: 0 0 12px; padding: 10px 14px; border-radius: var(--r-card, 10px); background: var(--warn-bg, #fff6e0); border: 1px solid var(--warn, #e0a100); color: var(--text); font-size: 13.5px; }
 .past-months .past-year { font-weight: 700; font-size: 12.5px; color: var(--text); padding: 2px 8px; margin: 0 2px 0 4px; border-radius: var(--r-badge); background: var(--surface-alt); }
+/* Narrower windows: brand and room wrap onto a second line instead of being cut off */
+.slist.with-earn .slist-row .r { white-space: normal; line-height: 1.25; }
+.slist.with-earn .slist-row .b { white-space: normal; display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; }
+.slist.with-earn .slist-row .b .chg-tag { flex: 0 0 auto; }
+.slist.with-earn .slist-row .b .brand-pill { white-space: normal; text-overflow: clip; }
