@@ -9,6 +9,7 @@
 export type Cell = string | number | boolean | null | undefined;
 export interface PlanStream { date: string; start_min: number; end_min: number; host_name: string; period: string; platform: string; cancelled?: boolean }
 export interface PlanInput {
+  brand?: string;        // written into Brand name and Account where those are blank
   values: Cell[][];      // the tab, unformatted (dates as serial numbers), header row included
   formulas: Cell[][];    // the same range as formulas (to leave formula columns alone)
   year: number; month: number;  // month 0-11
@@ -30,7 +31,7 @@ const HEAD: Record<Key, RegExp> = {
   dates: /^dates?$/, day: /^day$/, start: /^start( time)?$/, end: /^end( time)?$/, talent: /^(talent|host)$/,
   period: /^period$/, platform: /^platforms?$/, month: /^month$/, hours: /^(hours|duration)$/, brand: /^brand( name)?$/, account: /^account$/,
 };
-// Columns the push writes. Brand and account are copied from the row above on new rows and left alone otherwise.
+// Columns the push writes. Brand name and Account get the brand on new rows, and on existing rows only where blank.
 const WRITES: Key[] = ['dates', 'day', 'start', 'end', 'talent', 'period', 'platform', 'month', 'hours'];
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -130,12 +131,17 @@ export function planPush(inp: PlanInput): Plan {
         const w = want(k, s);
         if (!same(k, values[row.r]?.[c], w)) { plan.updates.push({ row: row.r, col: c, value: w }); what.push(k); }
       }
+      for (const c of [cols.brand, cols.account]) {   // fill a blank brand / account, never overwrite one
+        if (c == null || isFormula(c) || !inp.brand || String(values[row.r]?.[c] ?? '').trim()) continue;
+        plan.updates.push({ row: row.r, col: c, value: inp.brand }); what.push(c === cols.brand ? 'brand' : 'account');
+      }
       if (what.length) plan.changed.push({ s, what });
       continue;
     }
     const out: (string | number | boolean | null)[] = Array(width).fill(null);
     for (let c = 0; c < width; c++) {
-      if (isFormula(c) || c === cols.brand || c === cols.account) continue;   // keep what the copy brings
+      if (isFormula(c)) continue;   // keep what the copy brings
+      if (c === cols.brand || c === cols.account) { out[c] = inp.brand ?? null; continue; }
       const k = WRITES.find(x => cols[x] === c);
       out[c] = k ? want(k, s) : typeof tplVal(c) === 'boolean' ? false : '';
     }

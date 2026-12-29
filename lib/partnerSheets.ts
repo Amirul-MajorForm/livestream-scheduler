@@ -30,7 +30,7 @@ export async function pushToPartner(ps: PartnerSheet, monthId: number): Promise<
   if (!tab) throw new Error(`There’s no tab called “${ps.tab}” in “${info.title}”. Tabs: ${info.tabs.map(t => t.title).join(', ')}.`);
 
   const [values, formulas] = await Promise.all([readTab(ps.spreadsheet_id, tab.title, 'UNFORMATTED_VALUE'), readTab(ps.spreadsheet_id, tab.title, 'FORMULA')]);
-  const plan = planPush({ values, formulas, year: m.year, month: m.month, streams: streams.map(s => ({ ...s, cancelled: s.status === 'cancelled' })) });
+  const plan = planPush({ values, formulas, year: m.year, month: m.month, brand: ps.brand, streams: streams.map(s => ({ ...s, cancelled: s.status === 'cancelled' })) });
 
   if (plan.appends.length) {
     const reqs: unknown[] = [];
