@@ -16,7 +16,7 @@ export const gcalSender = () => process.env.GCAL_SENDER || 'live@majorform.co';
 /** The calendar new invites go on (e.g. the shared Livestream 2.0 calendar); 'primary' = the sender's own. */
 export const calendarId = () => (process.env.GCAL_CALENDAR_ID || '').trim() || 'primary';
 
-function key(): { client_email: string; private_key: string; token_uri?: string } | null {
+export function key(): { client_email: string; private_key: string; token_uri?: string } | null {
   const raw = (process.env.GOOGLE_SERVICE_ACCOUNT_JSON || '').trim();
   if (!raw) return null;
   try { return JSON.parse(raw.startsWith('{') ? raw : Buffer.from(raw, 'base64').toString('utf8')); } catch { return null; }

@@ -23,9 +23,11 @@ import { loadBrandColors } from '@/lib/brandPalette';
 import { BRAND_PALETTE } from '@/lib/colors';
 import { loadMonthSales, hasSales, missingRate, type SaleRow } from '@/lib/salesData';
 import { money, splitHosts, whyNoRate } from '@/lib/earnings';
+import { loadPartnerSheets } from '@/lib/partnerSheets';
 import {
   updateMonthRules, addSaleDay, deleteSaleDay, addCommitment, saveCommitments, deleteCommitment,
   saveSales, removeSale, deleteStreamFromSales, addSaleToSchedule,
+  pushPartnerSheet,
   addPreplanned, deletePreplanned, deletePreplannedMany, updatePreplannedHost, setAvailabilityOpen, setAvailabilityCutoff, runSchedule, deleteMonth, unpublishMonth, deleteRun, deleteRuns,
 } from '../../actions';
 
@@ -539,6 +541,9 @@ async function ScheduleTab({ m }: { m: MonthRow }) {
     query('SELECT count(*)::int AS n FROM hosts WHERE active'),
   ]);
   const drafts = runs.filter(r => r.id !== m.published_run_id);
+  const partners = m.published_run_id ? await loadPartnerSheets() : [];
+  const brandCount = partners.length ? new Map((await query(`SELECT lower(trim(brand)) AS b, count(*)::int AS n FROM scheduled_streams
+    WHERE run_id = $1 AND status <> 'cancelled' GROUP BY 1`, [m.published_run_id])).map(r => [r.b, r.n])) : new Map();
   return (
     <>
       <div className="card" data-tour="run-scheduler">
@@ -619,6 +624,29 @@ async function ScheduleTab({ m }: { m: MonthRow }) {
           </tbody>
         </table>
       </div>
+      {partners.length > 0 && (
+        <div className="card" id="partner-sheets">
+          <h2 style={{ marginTop: 0 }}>Partner sheets</h2>
+          <p className="small muted" style={{ marginTop: 0 }}>Push a brand&rsquo;s published streams for {monthLabel(m.year, m.month)} into a partner&rsquo;s Google Sheet. New streams are added at the bottom and changed ones updated; the partner&rsquo;s own columns are left alone and nothing is deleted. <Link href="/admin/settings#partner-sheets">Manage partner sheets</Link></p>
+          <table className="compact">
+            <tbody>
+              {partners.map(p => { const k = brandCount.get(p.brand.trim().toLowerCase()) || 0; return (
+                <tr key={p.id}>
+                  <td><strong>{p.name}</strong> <span className="small muted">&middot; {p.brand} &middot; tab &ldquo;{p.tab}&rdquo;</span></td>
+                  <td className="small">{k} stream{k === 1 ? '' : 's'} this month</td>
+                  <td className="small muted">{p.last_pushed_at ? `Last pushed ${new Date(p.last_pushed_at).toLocaleString('en-SG', { timeZone: 'Asia/Singapore', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Not pushed yet'}</td>
+                  <td className="nw">
+                    <a href={`https://docs.google.com/spreadsheets/d/${p.spreadsheet_id}/edit`} target="_blank" rel="noreferrer">Open sheet</a>{' '}
+                    <form action={pushPartnerSheet} className="inline">
+                      <input type="hidden" name="monthId" value={m.id} /><input type="hidden" name="id" value={p.id} />
+                      <ConfirmButton className="primary" message={`Push ${k} ${p.brand} stream${k === 1 ? '' : 's'} for ${monthLabel(m.year, m.month)} into ${p.name}?`} disabled={!k}>Push to sheet</ConfirmButton>
+                    </form>
+                  </td>
+                </tr>); })}
+            </tbody>
+          </table>
+        </div>
+      )}
       {m.published_run_id && (
         <form action={unpublishMonth}>
           <input type="hidden" name="monthId" value={m.id} />

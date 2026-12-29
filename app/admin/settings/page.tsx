@@ -9,6 +9,9 @@ import { headers } from 'next/headers';
 import { calendarToken, CALENDAR_DAYS_BACK } from '@/lib/teamCalendar';
 import CopyField from '@/components/CopyField';
 import { statusEditors } from '@/lib/streamLog';
+import { loadPartnerSheets } from '@/lib/partnerSheets';
+import { sheetsAccount, sheetsConfigured } from '@/lib/googleSheets';
+import { savePartnerSheet, deletePartnerSheet } from '../actions';
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ ok?: string; bad?: string }> }) {
   const sp = await searchParams;
@@ -20,6 +23,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     statusEditors(),
     query('SELECT id, name, kind FROM devices ORDER BY kind, sort_order, name'),
   ]);
+  const partners = await loadPartnerSheets();
   const canEditList = editors.includes(me.email.toLowerCase());
   const h = await headers();
   const elsewhere = gcalConfigured() ? await invitesElsewhere() : 0;
@@ -47,6 +51,41 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <ConfirmButton className="link danger" message="Make a new calendar link? The current link stops working and everyone will need to subscribe again.">Make a new link</ConfirmButton>
         </form>
       </div>
+      <div className="card" id="partner-sheets" style={{ marginTop: 16 }}>
+        <h2 style={{ marginTop: 0 }}>Partner sheets</h2>
+        <p className="small muted" style={{ marginTop: 0 }}>
+          Google Sheets where a partner (e.g. ClickAsia) keeps a brand&rsquo;s schedule. Once a month is published, its Schedule tab has a button to push that brand&rsquo;s streams into the tab:
+          new streams are added at the bottom and changed ones updated (date, day, times, talent, period, platform). The partner&rsquo;s own columns (notes, status, GMV, ticks) are never touched, and nothing is deleted.
+        </p>
+        {sheetsConfigured()
+          ? <p className="small">Share each sheet with <strong>{sheetsAccount()}</strong> as Editor. The Google Sheets API also needs to be on for the app&rsquo;s Google Cloud project.</p>
+          : <div className="notice warn">Google isn&rsquo;t set up on this server (GOOGLE_SERVICE_ACCOUNT_JSON), so pushes won&rsquo;t work yet.</div>}
+        {partners.length > 0 && (
+          <div className="table-wrap"><table className="compact">
+            <thead><tr><th>Name</th><th>Brand</th><th>Sheet</th><th>Tab</th><th>Last push</th><th /></tr></thead>
+            <tbody>
+              {partners.map(p => (
+                <tr key={p.id}>
+                  <td>{p.name}</td><td>{p.brand}</td>
+                  <td><a href={`https://docs.google.com/spreadsheets/d/${p.spreadsheet_id}/edit`} target="_blank" rel="noreferrer">Open sheet</a></td>
+                  <td>{p.tab}</td>
+                  <td className="small">{p.last_pushed_at ? <>{new Date(p.last_pushed_at).toLocaleString('en-SG', { timeZone: 'Asia/Singapore', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} &middot; {p.last_result}</> : <span className="muted">Not yet</span>}</td>
+                  <td><form action={deletePartnerSheet}><input type="hidden" name="id" value={p.id} />
+                    <ConfirmButton className="link danger" message={`Stop pushing to ${p.name}? The sheet itself isn't changed.`}>Remove</ConfirmButton></form></td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+        )}
+        <form action={savePartnerSheet} className="form-row" style={{ marginTop: 10 }}>
+          <label className="field">Name<input name="name" placeholder="e.g. ClickAsia Sebamed" required /></label>
+          <label className="field">Brand<select name="brand" required>{brands.map(b => <option key={b.id} value={b.name}>{b.name}</option>)}</select></label>
+          <label className="field" style={{ minWidth: 320 }}>Google Sheet link<input name="url" placeholder="https://docs.google.com/spreadsheets/d/..." required /></label>
+          <label className="field">Tab<input name="tab" placeholder="e.g. Sebamed Schedule" required /></label>
+          <button type="submit">Add partner sheet</button>
+        </form>
+      </div>
+
       <div className="card" id="invites" style={{ marginTop: 16 }}>
         <h2 style={{ marginTop: 0 }}>Host calendar invites</h2>
         <p className="small muted" style={{ marginTop: 0 }}>

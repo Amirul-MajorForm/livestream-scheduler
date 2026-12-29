@@ -1563,3 +1563,38 @@ export async function deleteStreamFromSales(f: FormData) {
   const { fmtDate } = await import('@/lib/format');
   back(to, `Stream deleted: ${st!.brand}, ${fmtDate(st!.date)}${st!.host_name ? ' (' + st!.host_name + ')' : ''}.` + cancelled);
 }
+
+/* ---------- Partner sheets (push a brand's schedule into a partner's Google Sheet) ---------- */
+export async function savePartnerSheet(f: FormData) {
+  await requireAdmin();
+  const { spreadsheetIdFrom } = await import('@/lib/partnerSheets');
+  const id = spreadsheetIdFrom(s(f, 'url'));
+  if (!id) back('/admin/settings#partner-sheets', 'That doesn’t look like a Google Sheets link', 'bad');
+  if (!s(f, 'tab') || !s(f, 'brand')) back('/admin/settings#partner-sheets', 'Fill in the brand and the tab name', 'bad');
+  await query('INSERT INTO partner_sheets(name, spreadsheet_id, tab, brand) VALUES ($1,$2,$3,$4)', [s(f, 'name'), id, s(f, 'tab'), s(f, 'brand')]);
+  back('/admin/settings#partner-sheets', `Partner sheet added: ${s(f, 'name')} (${s(f, 'brand')})`);
+}
+
+export async function deletePartnerSheet(f: FormData) {
+  await requireAdmin();
+  const row = await one('DELETE FROM partner_sheets WHERE id = $1 RETURNING name', [n(f, 'id')]);
+  back('/admin/settings#partner-sheets', `Partner sheet removed${row ? ': ' + row.name : ''}`);
+}
+
+export async function pushPartnerSheet(f: FormData) {
+  const user = await requireAdmin();
+  const monthId = Number(s(f, 'monthId'));
+  const to = `/admin/months/${monthId}?tab=schedule#partner-sheets`;
+  const { pushToPartner } = await import('@/lib/partnerSheets');
+  const ps = await one<import('@/lib/partnerSheets').PartnerSheet>('SELECT * FROM partner_sheets WHERE id = $1', [n(f, 'id')]);
+  if (!ps) back(to, 'That partner sheet is gone', 'bad');
+  let msg = '';
+  try {
+    const r = await pushToPartner(ps, monthId);
+    msg = `Pushed ${ps.brand} to ${ps.name}: ${r.summary}.`;
+    await query('UPDATE partner_sheets SET last_pushed_at = now(), last_pushed_by = $2, last_result = $3 WHERE id = $1', [ps.id, user.email, r.summary]);
+  } catch (e) {
+    back(to, `Couldn’t push to ${ps.name}: ${(e as Error).message}`, 'bad');
+  }
+  back(to, msg);
+}
