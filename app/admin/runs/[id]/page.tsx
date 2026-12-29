@@ -17,7 +17,8 @@ import FlagLegend, { FLAG_HELP, SHORT_TAG } from '@/components/FlagLegend';
 import { findIssues } from '@/lib/issues';
 import { getRules } from '@/lib/settings';
 import { brandStats, brandHours, countedHours, platformCount } from '@/lib/brandStats';
-import { publishRun, unpublishMonth, deleteRun, renameRun, duplicateRun, updateStream, deleteStream, addStream, setStreamStatus, setManyStatus, addStreamComment, setStreamAdmins, setStreamRoom, setStreamField, bulkEditStreams } from '../../actions';
+import { publishRun, unpublishMonth, deleteRun, renameRun, duplicateRun, updateStream, deleteStream, addStream, setStreamStatus, setManyStatus, addStreamComment, setStreamAdmins, setStreamRoom, setStreamField, bulkEditStreams, pushPartnerSheet } from '../../actions';
+import { loadPartnerSheets } from '@/lib/partnerSheets';
 import FilterForm from '@/components/FilterForm';
 import BulkStreamBar from '@/components/BulkStreamBar';
 import InvitesBar from '@/components/InvitesBar';
@@ -67,6 +68,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
     query('SELECT p.host_id, lower(b.name) AS brand, p.level FROM host_brand_prefs p JOIN brands b ON b.id = p.brand_id'),
   ]);
   const published = m.published_run_id === run.id;
+  const partnerSheets = published ? await loadPartnerSheets() : [];
   const invited = published ? await inviteStatus(m.id) : new Map<string, 'sent' | 'pending'>();
 
   // Cancelled streams stay in the list (struck through, with the reason) but count for nothing:
@@ -308,6 +310,14 @@ export default async function RunPage({ params, searchParams }: { params: Promis
           {filtered
             ? <a className="btn" href={`${base}/export?ids=${shown.map(x => x.id).join(',')}`} title="Exports only the streams shown by your filters, in the order shown">Export CSV ({shown.length} shown)</a>
             : <a className="btn" href={`${base}/export${sp.sort ? `?ids=${shown.map(x => x.id).join(',')}` : ''}`}>Export CSV</a>}
+          {partnerSheets.filter(ps => !brandSel.length || brandSel.includes(ps.brand.trim().toLowerCase())).map(ps => {
+            const k = streams.filter(x => x.status !== 'cancelled' && x.brand.trim().toLowerCase() === ps.brand.trim().toLowerCase()).length;
+            return (
+              <form key={ps.id} action={pushPartnerSheet}>
+                <input type="hidden" name="monthId" value={m.id} /><input type="hidden" name="id" value={ps.id} /><input type="hidden" name="returnTo" value={qs({})} />
+                <ConfirmButton disabled={!k} title={`Adds new ${ps.brand} streams and updates changed ones in the “${ps.tab}” tab. The partner’s own columns are left alone; nothing is deleted.`}
+                  message={`Push ${k} ${ps.brand} stream${k === 1 ? '' : 's'} for ${monthLabel(m.year, m.month)} into ${ps.name}?`}>Push to {ps.name}</ConfirmButton>
+              </form>); })}
           <form action={duplicateRun}><input type="hidden" name="runId" value={run.id} /><button type="submit">Duplicate</button></form>
           {!published && (
             <form action={deleteRun}>

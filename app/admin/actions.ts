@@ -1584,7 +1584,8 @@ export async function deletePartnerSheet(f: FormData) {
 export async function pushPartnerSheet(f: FormData) {
   const user = await requireAdmin();
   const monthId = Number(s(f, 'monthId'));
-  const to = `/admin/months/${monthId}?tab=schedule#partner-sheets`;
+  const rt = s(f, 'returnTo');
+  const to = rt.startsWith('/admin/') ? rt : `/admin/months/${monthId}?tab=schedule#partner-sheets`;
   const { pushToPartner } = await import('@/lib/partnerSheets');
   const ps = await one<import('@/lib/partnerSheets').PartnerSheet>('SELECT * FROM partner_sheets WHERE id = $1', [n(f, 'id')]);
   if (!ps) back(to, 'That partner sheet is gone', 'bad');
