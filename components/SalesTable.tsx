@@ -215,6 +215,8 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
         </select>
         {filtered && <button type="button" className="link" onClick={() => setF({ host: '', brand: '', period: '', platform: '', from: '', to: '', pay: '' })}>Clear filters</button>}
         <span className="small muted">{visible.length} of {rows.length} streams</span>
+        {(() => { const n = visible.filter(c => c.res?.exception != null).length; return n > 0
+          ? <span className="small fx-legend" data-tip="Highlighted rows have a fee keyed in by hand that replaces Payment rates. Click the fee to see why or change it.">{n} fee exception{n === 1 ? '' : 's'}</span> : null; })()}
       </div>
 
       <div className="kpis">
@@ -283,7 +285,7 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
                   : `${money(rate.base_per_hour)}/h × ${res!.hours} h + ${pctLabel(rate.total_comms)} of GMV`,
               ].join('\n') : 'No rate:\n' + (r.noRate || 'No payment rate matches this brand, period, platform and date.');
               return (
-                <tr key={r.id} hidden={hidden} data-row={r.id} className={(newDay ? 'day-start ' : '') + (bad ? 'up-bad' : '') + (r.id === focusId ? ' focus-row' : '')}>
+                <tr key={r.id} hidden={hidden} data-row={r.id} className={(newDay ? 'day-start ' : '') + (bad ? 'up-bad' : '') + (res?.exception != null ? ' fx-row' : '') + (r.id === focusId ? ' focus-row' : '')}>
                   <td className="cb">
                     <input type="checkbox" checked={sel.has(r.id)} aria-label={`Select ${r.brand} ${r.dateLabel}`}
                       onClick={e => tick(r.id, i, e.currentTarget.checked, e.shiftKey)} onChange={() => { /* handled on click, which knows about Shift */ }} />

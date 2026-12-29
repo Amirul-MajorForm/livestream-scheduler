@@ -1321,3 +1321,8 @@ tr.focus-row td { background: var(--accent-light) !important; box-shadow: inset 
 .slist.with-earn .slist-row .b { white-space: normal; display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; }
 .slist.with-earn .slist-row .b .chg-tag { flex: 0 0 auto; }
 .slist.with-earn .slist-row .b .brand-pill { white-space: normal; text-overflow: clip; }
+/* Sales tab: a stream with a fee exception stands out */
+tr.fx-row td { background: color-mix(in srgb, var(--warn-bg) 70%, var(--surface)); }
+tr.fx-row td:first-child { box-shadow: inset 3px 0 0 #d97706; }
+tr.fx-row:hover td { background: var(--warn-bg); }
+.fx-legend { padding: 1px 8px; border-radius: var(--r-badge); background: var(--warn-bg); border-left: 3px solid #d97706; color: var(--text); cursor: help; }
