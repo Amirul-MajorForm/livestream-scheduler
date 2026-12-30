@@ -1377,3 +1377,4 @@ table.freeze6 th { letter-spacing: .02em; }
 .clash-list li { margin-bottom: 3px; }
 .clash-list .link { padding: 0; font-size: inherit; }
 tr.row-flash > td { background: var(--warn-bg, #fff4d6) !important; transition: background .3s; }
+.admin-not-needed { font-size: 11px; color: var(--text-muted); font-style: italic; }

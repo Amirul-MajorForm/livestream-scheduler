@@ -16,8 +16,10 @@ const fallbackColor = (name: string) => {
  * The Admin cell: coloured pills for the people looking after a stream. Click to tick or untick
  * people (or add a new name). Saves straight away without reloading the page.
  */
-export default function AdminPicker({ runId, id, value, team, colors, save, label }: {
+export default function AdminPicker({ runId, id, value, team, colors, save, label, notNeeded }: {
   runId: number; id: number; value: string[]; team: string[]; colors: Record<string, string>; save: Save; label: string;
+  /** The stream's room doesn't need an admin (e.g. Tanah Merah). */
+  notNeeded?: boolean;
 }) {
   const router = useRouter();
   const [names, setNames] = useState(value);
@@ -75,7 +77,7 @@ export default function AdminPicker({ runId, id, value, team, colors, save, labe
         }}>
         {names.length
           ? names.map(n => <span key={n} className="person-pill" style={{ '--bc': colorOf(n) } as React.CSSProperties}>{n}</span>)
-          : <span>No admin</span>}
+          : notNeeded ? <span className="admin-not-needed" title="This room doesn't need an admin (Planning rules)">Not needed</span> : <span>No admin</span>}
         <span className="caret" aria-hidden="true">&#9662;</span>
       </button>
       {error && <span className="badge bad small" style={{ marginLeft: 4 }}>{error}</span>}

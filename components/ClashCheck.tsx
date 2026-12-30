@@ -2,10 +2,10 @@
 
 import { useState } from 'react';
 
-export type ClashItem = { kind: 'room' | 'phone' | 'computer' | 'admin' | 'host'; name: string; when: string; a: { id: number; label: string }; b: { id: number; label: string } };
-const LABEL = { room: 'Rooms', phone: 'Phones', computer: 'Laptops', admin: 'Admins', host: 'Hosts' } as const;
+export type ClashItem = { kind: 'room' | 'phone' | 'computer' | 'host'; name: string; when: string; a: { id: number; label: string }; b: { id: number; label: string } };
+const LABEL = { room: 'Rooms', phone: 'Phones', computer: 'Laptops', host: 'Hosts' } as const;
 
-/** "Check clashes": lists every room, phone, laptop, admin or host booked on two streams at overlapping times. */
+/** "Check clashes": lists every room, phone, laptop or host booked on two streams at overlapping times. */
 export default function ClashCheck({ clashes }: { clashes: ClashItem[] }) {
   const [open, setOpen] = useState(false);
   const go = (id: number) => {
@@ -20,7 +20,7 @@ export default function ClashCheck({ clashes }: { clashes: ClashItem[] }) {
   return (
     <>
       <button type="button" className={clashes.length ? 'clash-btn bad' : 'clash-btn'} onClick={() => setOpen(true)}
-        title="Check that no room, phone, laptop, admin or host is on two streams at the same time">
+        title="Check that no room, phone, laptop or host is on two streams at the same time">
         {clashes.length ? `⚠ ${clashes.length} clash${clashes.length === 1 ? '' : 'es'}` : '✓ Check clashes'}
       </button>
       {open && (
@@ -30,7 +30,7 @@ export default function ClashCheck({ clashes }: { clashes: ClashItem[] }) {
               <h2 style={{ margin: 0 }}>Clashes</h2>
               <button type="button" className="link" onClick={() => setOpen(false)} aria-label="Close">✕</button>
             </div>
-            <p className="small muted">Rooms, phones, laptops, admins and hosts on two streams at overlapping times, across this whole version (confirmed and tentative; cancelled streams left out). Back-to-back streams are fine.</p>
+            <p className="small muted">Rooms, phones, laptops and hosts on two streams at overlapping times, across this whole version (confirmed and tentative; cancelled streams left out). Back-to-back streams are fine. Admins aren&rsquo;t checked: one admin can look after several streams at once.</p>
             <div className="clash-sum">
               {kinds.map(k => { const n = clashes.filter(c => c.kind === k).length; return <span key={k} className={'badge ' + (n ? 'bad' : 'ok')}>{LABEL[k]}: {n ? n : '✓ none'}</span>; })}
             </div>

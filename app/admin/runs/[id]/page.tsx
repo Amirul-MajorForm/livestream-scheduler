@@ -2,6 +2,7 @@ import { splitDevices } from '@/lib/autoAssign';
 import AutoAssignButton from '@/components/AutoAssignButton';
 import ClashCheck, { type ClashItem } from '@/components/ClashCheck';
 import { findClashes } from '@/lib/clashes';
+import { loadDeviceRules } from '@/lib/deviceRules';
 import Link from 'next/link';
 import { Fragment } from 'react';
 import { notFound } from 'next/navigation';
@@ -218,7 +219,9 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   if (tsSel.length) shown = shown.filter(s => tsSel.includes(startOf(s)));
   if (teSel.length) shown = shown.filter(s => teSel.includes(endOf(s)));
   if (hrSel.length) shown = shown.filter(s => hrSel.includes(hoursOf(s)));
-  if (adm) shown = shown.filter(s => adm === '-' ? !adminFor(s) : adminsFor(s).some(a => a.toLowerCase() === adm.toLowerCase()));
+  const devRules = (await loadDeviceRules()).rules;
+  const noAdminRoom = (x: any) => !!x.room && !!devRules.noAdminRooms?.some(r => r.toLowerCase() === String(x.room).toLowerCase());
+  if (adm) shown = shown.filter(s => adm === '-' ? !adminFor(s) && !noAdminRoom(s) : adminsFor(s).some(a => a.toLowerCase() === adm.toLowerCase()));
   if (dv) shown = shown.filter(s => { const d = devFor(s); return dv === '-' ? !d.phone || !d.computer : [d.phone, d.computer].flatMap(splitDevices).some(x => x.toLowerCase() === dv.toLowerCase()); });
   const filtered = !!(hostFilter || show || sp.brand || st || pe || pl || rm || adm || dv || df || dt || dwSel.length || tsSel.length || teSel.length || hrSel.length);
   // Same phone or computer on two streams at overlapping times on the same day.
@@ -237,7 +240,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   }
   // "Check clashes": every room, phone, laptop, admin or host on two streams at overlapping times.
   const clashItems: ClashItem[] = findClashes(streams.map(x => ({ id: x.id, date: String(x.date).slice(0, 10), start_min: x.start_min, end_min: x.end_min,
-    brand: x.brand, status: x.status, host: x.host_name || '', room: x.room || '', phones: splitDevices(devFor(x).phone), computer: devFor(x).computer || '', admins: adminsFor(x) })))
+    brand: x.brand, status: x.status, host: x.host_name || '', room: x.room || '', phones: splitDevices(devFor(x).phone), computer: devFor(x).computer || '' })))
     .map(c => ({ kind: c.kind, name: c.name, when: fmtDate(c.date),
       a: { id: c.a.id, label: `${c.a.brand} ${fmtRange(c.a.start_min, c.a.end_min)}` }, b: { id: c.b.id, label: `${c.b.brand} ${fmtRange(c.b.start_min, c.b.end_min)}` } }));
   const sortKey: Record<string, (s: any) => string | number> = {
@@ -630,7 +633,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                     ))}
                     <td className="nw admin-cell">
                       <AdminPicker runId={run.id} id={s.id} value={adminsFor(s)} team={team} colors={Object.fromEntries(adminColor)} save={setStreamAdmins}
-                        label={`Admins for ${s.brand} ${fmtDate(s.date)}`} />
+                        label={`Admins for ${s.brand} ${fmtDate(s.date)}`} notNeeded={noAdminRoom(s)} />
                     </td>
                     <td className="nw">
                       {canStatus ? (

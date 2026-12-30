@@ -54,6 +54,8 @@ export interface DeviceRules {
   laptopLogins?: LaptopRule[];
   /** Rooms where streams don't use the studio's phones or laptops (e.g. a brand's own space). */
   noDeviceRooms?: string[];
+  /** Rooms whose streams don't need an admin (shown as "Not needed" on the schedule). */
+  noAdminRooms?: string[];
   brandDevices?: BrandDeviceRule[];
 }
 

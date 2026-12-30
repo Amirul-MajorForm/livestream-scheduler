@@ -1452,6 +1452,7 @@ export async function saveDeviceRules(f: FormData) {
     roomRules: (Array.isArray(v.roomRules) ? v.roomRules : []).map((r: any) => ({ brand: str(r.brand), platform: ['tiktok', 'shopee'].includes(r.platform) ? r.platform : '', rooms: list(r.rooms), prefer: str(r.prefer) }))
       .filter((r: any) => r.brand && (r.rooms.length || r.prefer)),
     noDeviceRooms: list(v.noDeviceRooms),
+    noAdminRooms: list(v.noAdminRooms),
     brandDevices: (Array.isArray(v.brandDevices) ? v.brandDevices : []).map((r: any) => ({ brands: list(r.brands),
       platform: ['tiktok', 'shopee'].includes(r.platform) ? r.platform : '', keep: r.keep !== false,
       choices: (Array.isArray(r.choices) ? r.choices : []).map((c: any) => ({ phone: str(c.phone), laptop: str(c.laptop) })).filter((c: any) => c.phone || c.laptop) }))
