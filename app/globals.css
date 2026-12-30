@@ -1345,3 +1345,5 @@ tr.fx-row:hover td { background: var(--warn-bg); }
 .fold-body .room-list li.small.muted { border-style: dashed; }
 .fold-body h3 { margin: 14px 0 0; font-size: 14px; }
 .fold-body > table { width: auto; min-width: 480px; }
+.rules-doc-inline { margin: 4px 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.rules-doc-inline ul { padding-left: 20px; line-height: 1.55; }

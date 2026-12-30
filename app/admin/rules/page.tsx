@@ -7,7 +7,8 @@ import { ORIGINAL_RULES } from '@/lib/scheduler';
 import { fmtDateTime } from '@/lib/format';
 import Flash from '@/components/Flash';
 import ConfirmButton from '@/components/ConfirmButton';
-import { saveRulesAction, addBrandPair, removeBrandPair, savePlannerNotes, savePlanningDoc, saveDeviceRules, applyDeviceLoginList } from '../actions';
+import { saveRulesAction, addBrandPair, removeBrandPair, savePlannerNotes, savePlanningDoc, saveDeviceRules, applyDeviceLoginList, saveDeviceRulesDoc } from '../actions';
+import { DEVICE_RULES_DOC } from '@/lib/deviceRulesDoc';
 import DeviceRulesEditor from '@/components/DeviceRulesEditor';
 import { loadDeviceRules } from '@/lib/deviceRules';
 import PlanningDoc from '@/components/PlanningDoc';
@@ -22,7 +23,7 @@ const LATE = {
 
 export default async function RulesPage({ searchParams }: { searchParams: Promise<{ ok?: string; bad?: string }> }) {
   const sp = await searchParams;
-  const [rules, notes, brands, rooms, saved, doc, dev, hostRows] = await Promise.all([
+  const [rules, notes, brands, rooms, saved, doc, dev, hostRows, devDoc] = await Promise.all([
     getRules(),
     getSetting<string>('planner_notes', ''),
     query('SELECT name FROM brands ORDER BY name'),
@@ -31,6 +32,7 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
     getSetting<string | null>('planning_doc', null),
     loadDeviceRules(),
     query('SELECT name FROM hosts WHERE active ORDER BY name'),
+    getSetting<string | null>('device_rules_doc', null),
   ]);
   let script = '';
   try { script = readFileSync(join(process.cwd(), 'docs', 'apps-script-v7.js'), 'utf8'); } catch { /* not deployed */ }
@@ -113,15 +115,12 @@ export default async function RulesPage({ searchParams }: { searchParams: Promis
 
       <section className="card" id="devices">
         <h2 style={{ marginTop: 0 }}>Phones, laptops &amp; rooms</h2>
-        <p className="small muted" style={{ marginTop: 0 }}>Used by <strong>Assign phones &amp; rooms</strong> on a schedule, which fills these in for every confirmed stream. How it decides:</p>
-        <ol className="small rule-steps">
-          <li><strong>One phone per platform.</strong> TikTok or Shopee gets one phone; TikTok &amp; Shopee gets two.</li>
-          <li><strong>Logged-in phone first.</strong> A stream gets a free phone that&rsquo;s logged in to the brand&rsquo;s account on that platform (the <em>TikTok logins</em> and <em>Shopee logins</em> below). Phones marked <em>only these brands</em> (e.g. the Oatside phone) are never lent out, and <em>last resort</em> phones are used only when nothing else is free. If no logged-in phone is free, it hands out another and says it needs logging in.</li>
-          <li><strong>Shared Shopee logins.</strong> A Shopee account can only be logged in once, so brands on a shared login (Sebamed, Shiseido, Schwarzkopf, Lycocelle) are flagged if two are live together, and a stream right after another on the same login keeps that phone.</li>
-          <li><strong>TikTok gets its paired laptop.</strong> OBS / TikTok LIVE Studio runs on the laptop paired with the phone, so a phone whose laptop is free is preferred. Every stream gets one laptop: its phone&rsquo;s pair, else a spare (e.g. Chromebook), else any free laptop not needed by another phone at that time. A laptop with logins set is only given to brands it&rsquo;s logged in to (TikTok for a TikTok stream, else Shopee).</li>
-          <li><strong>Rooms</strong> follow the room order, within the rooms the host may use and the brand rules below; the most restricted streams on a day are placed first.</li>
-          <li><strong>Nothing is double-booked.</strong> A phone, laptop or room is only used once at any time, including by streams the button doesn&rsquo;t change. Anything it can&rsquo;t place is listed for you to sort out.</li>
-        </ol>
+        <PlanningDoc inline id="device-doc" title="How Assign phones & rooms decides"
+          text={devDoc.value ?? DEVICE_RULES_DOC}
+          custom={devDoc.value != null}
+          editedNote={devDoc.updatedAt ? fmtDateTime(devDoc.updatedAt) + (devDoc.updatedBy ? ' by ' + devDoc.updatedBy : '') : null}
+          intro={<>Used by <strong>Assign phones &amp; rooms</strong> on a schedule, which fills these in for every confirmed stream.</>}
+          action={saveDeviceRulesDoc} />
         <form action={applyDeviceLoginList} className="inline" style={{ margin: '4px 0 12px' }}>
           <ConfirmButton message={'Fill in each phone\u2019s and laptop\u2019s TikTok and Shopee logins, models and notes from the studio\u2019s login list (Dec 2026)? Phone order, rooms and spare laptops stay as they are.'}>Fill in logins from the login list</ConfirmButton>
           <span className="small muted">Phones 1&ndash;6 and laptops 8 and 10, as sent in December 2026. Passcodes aren&rsquo;t stored.</span>

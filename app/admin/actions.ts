@@ -1033,6 +1033,19 @@ export async function savePlanningDoc(f: FormData) {
   back('/admin/rules', 'Description saved');
 }
 
+/** Planning rules: the editable "How it decides" text for phones, laptops & rooms. */
+export async function saveDeviceRulesDoc(f: FormData) {
+  const user = await requireAdmin();
+  const { saveSetting } = await import('@/lib/settings');
+  if (f.get('op') === 'reset') {
+    await saveSetting('device_rules_doc', null, user.id);
+    back('/admin/rules#devices', 'Phones, laptops & rooms text reset to the original');
+  }
+  const doc = String(f.get('doc') ?? '').slice(0, 20000);
+  await saveSetting('device_rules_doc', doc.trim() ? doc : null, user.id);
+  back('/admin/rules#devices', 'Phones, laptops & rooms text saved');
+}
+
 export async function savePlannerNotes(f: FormData) {
   const user = await requireAdmin();
   const { saveSetting } = await import('@/lib/settings');
