@@ -54,6 +54,17 @@ export interface DeviceRules {
   laptopLogins?: LaptopRule[];
   /** Rooms where streams don't use the studio's phones or laptops (e.g. a brand's own space). */
   noDeviceRooms?: string[];
+  brandDevices?: BrandDeviceRule[];
+}
+
+/**
+ * "For these brands, try this phone + laptop first, then this one…". An explicit choice: it's used even
+ * if the device's login list doesn't show the brand. A choice can name just a laptop (phone picked as usual).
+ */
+export interface BrandDeviceRule {
+  brands: string[];
+  platform: '' | 'tiktok' | 'shopee';
+  choices: { phone: string; laptop: string }[];
 }
 
 /**
@@ -238,13 +249,33 @@ export function autoAssign(input: AssignInput): AssignResult {
     }
   }
 
+  /* ---- Brand device preferences ---- */
+  const brandRule = (s: AssignStream) => rules.brandDevices?.find(r => r.choices.length && r.brands.some(b => sameBrand(b, s.brand))
+    && (!r.platform || (parsePlatforms(s.platform) || new Set(['tiktok'])).has(r.platform)));
+  const laptopBusy = (s: AssignStream, l: string) => busy(s, h => lc(h.computer) === lc(l));
+
   /* ---- Phones ---- */
   const phoneQueue = order.filter(s => redo(s, 'phone') && !bare.has(s.id));
   for (const s of phoneQueue) {
     const pf = parsePlatforms(s.platform) || new Set(['tiktok']);
     const need = (['tiktok', 'shopee'] as const).filter(p => pf.has(p));
     const got: string[] = [];
+    const br = brandRule(s);
+    let brUsed = false;
     for (const platform of need) {
+      // A brand preference: its first phone that's free, with its laptop free too (or no laptop named).
+      if (br && !brUsed && (!br.platform || br.platform === platform)) {
+        brUsed = true;
+        // Try each choice in order; a laptop-only choice that's free means "pick the phone as usual".
+        let chosen = '';
+        for (const c of br.choices) {
+          if (c.laptop && laptopBusy(s, c.laptop)) continue;
+          if (!c.phone) break;
+          const p = phoneNames.get(lc(c.phone));
+          if (p && !got.includes(p) && !busy(s, h => h.phones.some(x => lc(x) === lc(p)))) { chosen = p; break; }
+        }
+        if (chosen) { got.push(chosen); continue; }
+      }
       const hasLogins = (r: PhoneRule) => r.tiktokBrands != null || r.shopeeBrands != null;
       const can = (r: PhoneRule) => hasLogins(r)
         ? loggedIn(platform === 'tiktok' ? r.tiktokBrands : r.shopeeBrands, s.brand)
@@ -298,7 +329,11 @@ export function autoAssign(input: AssignInput): AssignResult {
     // A paired laptop that belongs to a phone in use elsewhere at the time is left for that phone.
     const claimed = (l: string) => live.some(o => o.id !== s.id && overlap(o, s) &&
       held.get(o.id)!.phones.some(p => lc(phoneRule(p).laptop) === lc(l)) && !held.get(o.id)!.computer);
-    const pick = own.find(free) || laptopOrder.find(l => free(l) && ok(l) && !claimed(l)) || laptopOrder.find(l => free(l) && ok(l))
+    // A brand preference: the first choice whose laptop is free (and whose phone, if named, is this stream's).
+    const br = brandRule(s);
+    const wanted = br?.choices.map(c => (!c.phone || phones.some(p => lc(p) === lc(c.phone))) ? laptopNames.get(lc(c.laptop)) : undefined)
+      .find(l => l && free(l) && !claimed(l));
+    const pick = wanted || own.find(free) || laptopOrder.find(l => free(l) && ok(l) && !claimed(l)) || laptopOrder.find(l => free(l) && ok(l))
       || laptopOrder.find(l => free(l) && !claimed(l)) || laptopOrder.find(free);
     if (pick && !ok(pick)) warnings.push(`${label(s)}: ${pick} isn’t logged in to ${s.brand}’s ${pf.has('tiktok') ? 'TikTok' : 'Shopee'} (no laptop logged in to it was free). Log it in before the stream.`);
     if (pick) held.get(s.id)!.computer = pick;

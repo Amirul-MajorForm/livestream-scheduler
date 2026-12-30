@@ -119,3 +119,16 @@ test('rooms set as needing no devices get no phone or laptop, and lose any they 
   assert.equal(ca.phone, ''); assert.equal(ca.computer, '');
   assert.ok(res.changes.find(c => c.id === b.id)!.phone);
 });
+
+test('brand device preference: phone 6 + silver first, then the pink laptop', () => {
+  const { rules: base } = applyLoginList(rules, phones, laptops, brands);
+  const r2 = { ...base, brandDevices: [{ brands: ['Shiseido Professional', 'Schwarzkopf Professional', 'The Ordinary'], platform: '' as const,
+    choices: [{ phone: 'Phone 6', laptop: 'Silver Macbook' }, { phone: '', laptop: 'Pink Macbook' }] }] };
+  const go = (streams: AssignStream[]) => autoAssign({ streams, rules: r2, phones, laptops, rooms: rooms.map(name => ({ name, status: 'available' })), hostRooms: new Map(), mode: 'fill' });
+  const a = st('Shiseido Professional', 'Shopee', 600), b = st('Schwarzkopf Professional', 'Shopee', 600);
+  const res = go([a, b]);
+  const by = new Map(res.changes.map(x => [x.id, x]));
+  assert.equal(by.get(a.id)!.phone, 'Phone 6'); assert.equal(by.get(a.id)!.computer, 'Silver Macbook');
+  assert.notEqual(by.get(b.id)!.phone, 'Phone 6'); assert.equal(by.get(b.id)!.computer, 'Pink Macbook');
+  assert.ok(!res.warnings.some(w => /Phone 6 isn’t logged in/.test(w)));
+});

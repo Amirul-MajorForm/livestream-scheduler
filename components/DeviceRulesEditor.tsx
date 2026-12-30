@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import MultiFilter from './MultiFilter';
-import type { DeviceRules, PhoneRule, RoomRule, LaptopRule } from '@/lib/autoAssign';
+import type { DeviceRules, PhoneRule, RoomRule, LaptopRule, BrandDeviceRule } from '@/lib/autoAssign';
 
 /** The accounts in a login list, spelled out under its dropdown. */
 const Names = ({ list }: { list: string[] }) => list.length > 1 ? <div className="small muted login-names">{list.join(', ')}</div> : null;
@@ -29,6 +29,10 @@ export default function DeviceRulesEditor({ initial, phones, laptops, brands, ro
     : { ...p, tiktokBrands: p.brands.length ? p.brands : [], shopeeBrands: p.shopee ? brands : p.brands };
   const laptopRows = (r: DeviceRules): LaptopRule[] => laptops.map(l => r.laptopLogins?.find(x => x.laptop === l) || { laptop: l, tiktokBrands: [], shopeeBrands: [] });
   const [rules, setRules] = useState<DeviceRules>({ ...initial, phones: rowsFor(initial).map(withLogins), laptopLogins: laptopRows(initial) });
+  const bd = rules.brandDevices || [];
+  const setBd = (i: number, patch: Partial<BrandDeviceRule>) => set({ brandDevices: bd.map((r, j) => j === i ? { ...r, ...patch } : r) });
+  const setChoice = (i: number, k: number, patch: Partial<{ phone: string; laptop: string }>) =>
+    setBd(i, { choices: bd[i].choices.map((c, j) => j === k ? { ...c, ...patch } : c) });
   const setLaptop = (i: number, patch: Partial<LaptopRule>) => set({ laptopLogins: rules.laptopLogins!.map((p, j) => j === i ? { ...p, ...patch } : p) });
   const set = (patch: Partial<DeviceRules>) => setRules(r => ({ ...r, ...patch }));
   const setPhone = (i: number, patch: Partial<PhoneRule>) => set({ phones: rules.phones.map((p, j) => j === i ? { ...p, ...patch } : p) });
@@ -98,6 +102,39 @@ export default function DeviceRulesEditor({ initial, phones, laptops, brands, ro
           </tbody>
         </table>
       </div>
+
+      <h3 style={{ marginTop: 14 }}>Brand preferences</h3>
+      <p className="small muted">For some brands, try particular devices first, in order. A choice with a phone and a laptop is used only when both are free; a choice with just a laptop gives that laptop and picks the phone as usual. These win over the login lists above.</p>
+      <div className="table-wrap">
+        <table className="compact dev-rules">
+          <thead><tr><th>Brands</th><th>Platform</th><th>Try, in order</th><th></th></tr></thead>
+          <tbody>
+            {bd.map((r, i) => (
+              <tr key={i}>
+                <td><MultiFilter label="Brands" allLabel="Pick brands" noun="brands" options={opts(brands)} value={r.brands} onChange={v => setBd(i, { brands: v })} /><Names list={r.brands} /></td>
+                <td><select value={r.platform} onChange={e => setBd(i, { platform: e.target.value as BrandDeviceRule['platform'] })}>
+                  <option value="">Any</option><option value="tiktok">TikTok</option><option value="shopee">Shopee</option></select></td>
+                <td>
+                  {r.choices.map((c, k) => (
+                    <div key={k} className="inline" style={{ display: 'flex', marginBottom: 4 }}>
+                      <span className="small muted" style={{ width: 44 }}>{k === 0 ? 'First' : 'Then'}</span>
+                      <select value={c.phone} onChange={e => setChoice(i, k, { phone: e.target.value })} aria-label="Phone">
+                        <option value="">Any phone</option>{phones.map(p => <option key={p}>{p}</option>)}</select>
+                      <span className="small muted">+</span>
+                      <select value={c.laptop} onChange={e => setChoice(i, k, { laptop: e.target.value })} aria-label="Laptop">
+                        <option value="">Any laptop</option>{laptops.map(l => <option key={l}>{l}</option>)}</select>
+                      <button type="button" className="link danger" onClick={() => setBd(i, { choices: r.choices.filter((_, j) => j !== k) })} aria-label="Remove this choice">✕</button>
+                    </div>
+                  ))}
+                  <button type="button" className="link" onClick={() => setBd(i, { choices: [...r.choices, { phone: '', laptop: '' }] })}>+ Add a choice</button>
+                </td>
+                <td><button type="button" className="link danger" onClick={() => set({ brandDevices: bd.filter((_, j) => j !== i) })}>Remove</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <button type="button" onClick={() => set({ brandDevices: [...bd, { brands: [], platform: '', choices: [{ phone: '', laptop: '' }, { phone: '', laptop: '' }] }] })}>Add brand preference</button>
 
       <div className="grid2" style={{ marginTop: 14 }}>
         <div>
