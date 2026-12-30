@@ -104,7 +104,7 @@ export default function DeviceRulesEditor({ initial, phones, laptops, brands, ro
       </div>
 
       <h3 style={{ marginTop: 14 }}>Brand preferences</h3>
-      <p className="small muted">For some brands, try particular devices first, in order. A choice with a phone and a laptop is used only when both are free; a choice with just a laptop gives that laptop and picks the phone as usual. These win over the login lists above.</p>
+      <p className="small muted">For some brands, try particular devices first, in order. A choice with a phone and a laptop is used only when both are free; a choice with just a laptop gives that laptop and picks the phone as usual. These win over the login lists above. With <em>Keep these devices for these brands</em> ticked, other brands get those phones and laptops only when nothing else is free (after the spare laptops too), and their phone&ndash;laptop pairing isn&rsquo;t forced on other brands.</p>
       <div className="table-wrap">
         <table className="compact dev-rules">
           <thead><tr><th>Brands</th><th>Platform</th><th>Try, in order</th><th></th></tr></thead>
@@ -128,7 +128,10 @@ export default function DeviceRulesEditor({ initial, phones, laptops, brands, ro
                   ))}
                   <button type="button" className="link" onClick={() => setBd(i, { choices: [...r.choices, { phone: '', laptop: '' }] })}>+ Add a choice</button>
                 </td>
-                <td><button type="button" className="link danger" onClick={() => set({ brandDevices: bd.filter((_, j) => j !== i) })}>Remove</button></td>
+                <td>
+                  <label className="inline small nw"><input type="checkbox" checked={r.keep !== false} onChange={e => setBd(i, { keep: e.target.checked })} /> Keep these devices for these brands</label>
+                  <button type="button" className="link danger" onClick={() => set({ brandDevices: bd.filter((_, j) => j !== i) })}>Remove</button>
+                </td>
               </tr>
             ))}
           </tbody>

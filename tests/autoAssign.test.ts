@@ -138,3 +138,14 @@ test('macbooks are used before the spare chromebook', () => {
   const r = autoAssign({ streams: [s1], rules, phones, laptops, rooms: rooms.map(name => ({ name, status: 'available' })), hostRooms: new Map(), mode: 'fill' });
   assert.notEqual(r.changes[0].computer, 'Chromebook');
 });
+
+test('devices kept for some brands go to other brands only when nothing else is free', () => {
+  const { rules: base } = applyLoginList(rules, phones, laptops, brands);
+  const r2 = { ...base, brandDevices: [{ brands: ['Shiseido Professional', 'Schwarzkopf Professional', 'The Ordinary'], platform: '' as const, keep: true,
+    choices: [{ phone: 'Phone 6', laptop: 'Silver Macbook' }, { phone: '', laptop: 'Pink Macbook' }] }] };
+  const go = (streams: AssignStream[]) => autoAssign({ streams, rules: r2, phones, laptops, rooms: rooms.map(name => ({ name, status: 'available' })), hostRooms: new Map(), mode: 'fill' });
+  const m = st('MOOM', 'TikTok', 600);
+  const c = go([m]).changes[0];
+  assert.notEqual(c.phone, 'Phone 6');
+  assert.ok(!['Silver Macbook', 'Pink Macbook'].includes(c.computer!), c.computer);
+});

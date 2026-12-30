@@ -65,6 +65,8 @@ export interface BrandDeviceRule {
   brands: string[];
   platform: '' | 'tiktok' | 'shopee';
   choices: { phone: string; laptop: string }[];
+  /** Keep the named devices for these brands: other brands get them only when nothing else is free. Default on. */
+  keep?: boolean;
 }
 
 /**
@@ -253,6 +255,12 @@ export function autoAssign(input: AssignInput): AssignResult {
   const brandRule = (s: AssignStream) => rules.brandDevices?.find(r => r.choices.length && r.brands.some(b => sameBrand(b, s.brand))
     && (!r.platform || (parsePlatforms(s.platform) || new Set(['tiktok'])).has(r.platform)));
   const laptopBusy = (s: AssignStream, l: string) => busy(s, h => lc(h.computer) === lc(l));
+  // Devices kept for some brands: "reserved" for a stream of any other brand.
+  const keepRules = (rules.brandDevices || []).filter(r => r.keep !== false);
+  const reserved = (s: AssignStream, kind: 'phone' | 'laptop', name: string) => {
+    const by = keepRules.filter(r => r.choices.some(c => lc(c[kind]) === lc(name)));
+    return by.length > 0 && !by.some(r => r.brands.some(b => sameBrand(b, s.brand)));
+  };
 
   /* ---- Phones ---- */
   const phoneQueue = order.filter(s => redo(s, 'phone') && !bare.has(s.id));
@@ -299,9 +307,10 @@ export function autoAssign(input: AssignInput): AssignResult {
         let v = 0;
         if (r.brands.some(b => lc(b) === lc(s.brand)) || loggedIn(platform === 'tiktok' ? r.tiktokBrands : r.shopeeBrands, s.brand)) v += 100;
         if (r.lastResort) v -= 80;
+        if (reserved(s, 'phone', p)) v -= 60;
         if (sameLogin.some(x => lc(x) === lc(p))) v += 150;
         // TikTok needs its laptop for OBS: prefer a phone whose paired laptop is free.
-        if (platform === 'tiktok' && r.laptop && !busy(s, h => lc(h.computer) === lc(r.laptop))) v += 20;
+        if (platform === 'tiktok' && r.laptop && !reserved(s, 'laptop', r.laptop) && !busy(s, h => lc(h.computer) === lc(r.laptop))) v += 20;
         // Keep the phones reserved for one brand for that brand.
         if (r.only) v -= 5;
         return v - phoneOrder.indexOf(p) * 0.01;
@@ -328,7 +337,10 @@ export function autoAssign(input: AssignInput): AssignResult {
     const lrule = (l: string) => rules.laptopLogins?.find(x => lc(x.laptop) === lc(l));
     // A laptop with logins set must be logged in to the brand (TikTok when the stream is on TikTok, else Shopee).
     const ok = (l: string) => { const r = lrule(l); return !r || loggedIn(pf.has('tiktok') ? r.tiktokBrands : r.shopeeBrands, s.brand); };
-    const own = (phones.map(p => phoneRule(p).laptop).map(l => laptopNames.get(lc(l))).filter(Boolean) as string[]).filter(ok);
+    const own = (phones.map(p => phoneRule(p).laptop).map(l => laptopNames.get(lc(l))).filter(Boolean) as string[]).filter(l => ok(l) && !reserved(s, 'laptop', l));
+    // Laptops kept for other brands go after everything else, the spare ones included.
+    const res = (l: string) => reserved(s, 'laptop', l);
+    const lo = [...laptopOrder.filter(l => !res(l)), ...laptopOrder.filter(res)];
     // A paired laptop that belongs to a phone in use elsewhere at the time is left for that phone.
     const claimed = (l: string) => live.some(o => o.id !== s.id && overlap(o, s) &&
       held.get(o.id)!.phones.some(p => lc(phoneRule(p).laptop) === lc(l)) && !held.get(o.id)!.computer);
@@ -336,8 +348,8 @@ export function autoAssign(input: AssignInput): AssignResult {
     const br = brandRule(s);
     const wanted = br?.choices.map(c => (!c.phone || phones.some(p => lc(p) === lc(c.phone))) ? laptopNames.get(lc(c.laptop)) : undefined)
       .find(l => l && free(l) && !claimed(l));
-    const pick = wanted || own.find(free) || laptopOrder.find(l => free(l) && ok(l) && !claimed(l)) || laptopOrder.find(l => free(l) && ok(l))
-      || laptopOrder.find(l => free(l) && !claimed(l)) || laptopOrder.find(free);
+    const pick = wanted || own.find(free) || lo.find(l => free(l) && ok(l) && !claimed(l)) || lo.find(l => free(l) && ok(l))
+      || lo.find(l => free(l) && !claimed(l)) || lo.find(free);
     if (pick && !ok(pick)) warnings.push(`${label(s)}: ${pick} isn’t logged in to ${s.brand}’s ${pf.has('tiktok') ? 'TikTok' : 'Shopee'} (no laptop logged in to it was free). Log it in before the stream.`);
     if (pick) held.get(s.id)!.computer = pick;
     else warnings.push(`${label(s)}: no free laptop.`);
