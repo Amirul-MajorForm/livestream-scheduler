@@ -1472,9 +1472,9 @@ export async function applyDeviceLoginList() {
 
 /**
  * The "Assign phones & rooms" button on a schedule: fills in (or redoes) phones, laptops and rooms
- * for every confirmed stream, following the rules on the Planning rules page.
+ * for every confirmed stream (and tentative ones too when asked), following the rules on the Planning rules page.
  */
-export async function autoAssignDevices(runId: number, mode: 'fill' | 'all', apply: boolean) {
+export async function autoAssignDevices(runId: number, mode: 'fill' | 'all', apply: boolean, includeTentative = false) {
   const user = await requireAdmin();
   const run = await one('SELECT id, month_id FROM schedule_runs WHERE id = $1', [runId]);
   if (!run) return { ok: false as const, error: 'That schedule version no longer exists.' };
@@ -1493,7 +1493,7 @@ export async function autoAssignDevices(runId: number, mode: 'fill' | 'all', app
     const date = String(r.date).slice(0, 10);
     return { id: r.id, date, start_min: r.start_min, end_min: r.end_min, brand: r.brand, platform: r.platform, host_name: r.host_name || '',
       host_id: r.host_id, room: r.room || '', phone: d?.phone || '', computer: d?.computer || '',
-      target: r.status === 'confirmed', roomEditable: date >= ROOM_EDIT_FROM };
+      target: r.status === 'confirmed' || includeTentative, roomEditable: date >= ROOM_EDIT_FROM };
   });
   const hostRooms = new Map(hosts.filter(h => h.allowed_rooms?.length).map(h => [Number(h.id), (h.allowed_rooms as string[]).map(x => x.toLowerCase())]));
   const res = autoAssign({ streams, rules: cfg.rules, phones: cfg.phones, laptops: cfg.laptops, rooms: cfg.rooms, hostRooms, mode });
@@ -1517,7 +1517,7 @@ export async function autoAssignDevices(runId: number, mode: 'fill' | 'all', app
     }
     if (what.length) await logStream(run.month_id, key, runId, 'Edited', what.join(', ') + ' (auto-assign)', user.email);
   }
-  await logActivity(`/admin/runs/${runId}`, `Auto-assigned ${count.phone} phone, ${count.computer} laptop and ${count.room} room settings across ${confirmed} confirmed streams`, user.email);
+  await logActivity(`/admin/runs/${runId}`, `Auto-assigned ${count.phone} phone, ${count.computer} laptop and ${count.room} room settings across ${confirmed} ${includeTentative ? 'confirmed and tentative' : 'confirmed'} streams`, user.email);
   revalidatePath(`/admin/runs/${runId}`);
   return { ok: true as const, confirmed, count, warnings: res.warnings, applied: true };
 }

@@ -278,7 +278,7 @@ export function autoAssign(input: AssignInput): AssignResult {
       const pick = cands.sort((a, b) => score(b) - score(a))[0];
       if (pick) {
         got.push(pick);
-        if (needsLogin) warnings.push(`${label(s)}: ${pick} isn’t logged in to ${s.brand}’s ${platform === 'tiktok' ? 'TikTok' : 'Shopee'} (no phone that is was free). Log it in before the stream.`);
+        if (needsLogin) warnings.push(`${label(s)}: ${pick} isn’t logged in to ${s.brand}’s ${platform === 'tiktok' ? 'TikTok' : 'Shopee'} (no phone logged in to it was free). Log it in before the stream.`);
       } else warnings.push(`${label(s)}: no free phone for ${platform === 'tiktok' ? 'TikTok' : 'Shopee'}.`);
     }
     held.get(s.id)!.phones = got;
@@ -300,7 +300,7 @@ export function autoAssign(input: AssignInput): AssignResult {
       held.get(o.id)!.phones.some(p => lc(phoneRule(p).laptop) === lc(l)) && !held.get(o.id)!.computer);
     const pick = own.find(free) || laptopOrder.find(l => free(l) && ok(l) && !claimed(l)) || laptopOrder.find(l => free(l) && ok(l))
       || laptopOrder.find(l => free(l) && !claimed(l)) || laptopOrder.find(free);
-    if (pick && !ok(pick)) warnings.push(`${label(s)}: ${pick} isn’t logged in to ${s.brand}’s ${pf.has('tiktok') ? 'TikTok' : 'Shopee'} (no laptop that is was free). Log it in before the stream.`);
+    if (pick && !ok(pick)) warnings.push(`${label(s)}: ${pick} isn’t logged in to ${s.brand}’s ${pf.has('tiktok') ? 'TikTok' : 'Shopee'} (no laptop logged in to it was free). Log it in before the stream.`);
     if (pick) held.get(s.id)!.computer = pick;
     else warnings.push(`${label(s)}: no free laptop.`);
   }

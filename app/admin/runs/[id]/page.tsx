@@ -303,7 +303,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
               </ConfirmButton>
             </form>
           )}
-          <AutoAssignButton runId={run.id} confirmed={confirmedCount} />
+          <AutoAssignButton runId={run.id} confirmed={confirmedCount} tentative={streams.filter(x => x.status !== 'confirmed' && x.status !== 'cancelled').length} />
           <Link className="btn" href={`${base}/client${sp.brand ? "?brand=" + encodeURIComponent(sp.brand) : ""}`} title="A clean picture of the schedule to send to a client (PNG)">Client view (image)</Link>
           {filtered
             ? <a className="btn" href={`${base}/export?ids=${shown.map(x => x.id).join(',')}`} title="Exports only the streams shown by your filters, in the order shown">Export CSV ({shown.length} shown)</a>
