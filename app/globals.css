@@ -1372,3 +1372,8 @@ table.freeze6 .admin-picker { padding: 0 2px; max-width: 100%; overflow: hidden;
 table.freeze6 th { letter-spacing: .02em; }
 .pick-done { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
 .pick-done button { padding: 3px 12px; font-size: 12.5px; }
+.clash-btn.bad { border-color: var(--bad); color: var(--bad); background: var(--bad-bg); font-weight: 600; }
+.clash-sum { display: flex; flex-wrap: wrap; gap: 6px; }
+.clash-list li { margin-bottom: 3px; }
+.clash-list .link { padding: 0; font-size: inherit; }
+tr.row-flash > td { background: var(--warn-bg, #fff4d6) !important; transition: background .3s; }

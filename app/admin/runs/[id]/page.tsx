@@ -1,5 +1,7 @@
 import { splitDevices } from '@/lib/autoAssign';
 import AutoAssignButton from '@/components/AutoAssignButton';
+import ClashCheck, { type ClashItem } from '@/components/ClashCheck';
+import { findClashes } from '@/lib/clashes';
 import Link from 'next/link';
 import { Fragment } from 'react';
 import { notFound } from 'next/navigation';
@@ -233,6 +235,11 @@ export default async function RunPage({ params, searchParams }: { params: Promis
       }
     }
   }
+  // "Check clashes": every room, phone, laptop, admin or host on two streams at overlapping times.
+  const clashItems: ClashItem[] = findClashes(streams.map(x => ({ id: x.id, date: String(x.date).slice(0, 10), start_min: x.start_min, end_min: x.end_min,
+    brand: x.brand, status: x.status, host: x.host_name || '', room: x.room || '', phones: splitDevices(devFor(x).phone), computer: devFor(x).computer || '', admins: adminsFor(x) })))
+    .map(c => ({ kind: c.kind, name: c.name, when: fmtDate(c.date),
+      a: { id: c.a.id, label: `${c.a.brand} ${fmtRange(c.a.start_min, c.a.end_min)}` }, b: { id: c.b.id, label: `${c.b.brand} ${fmtRange(c.b.start_min, c.b.end_min)}` } }));
   const sortKey: Record<string, (s: any) => string | number> = {
     date: s => s.date + String(s.start_min).padStart(4, '0'),
     start: s => s.start_min % 1440, end: s => s.end_min % 1440 || 1440, hours: s => s.end_min - s.start_min,
@@ -303,6 +310,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
               </ConfirmButton>
             </form>
           )}
+          <ClashCheck clashes={clashItems} />
           <AutoAssignButton runId={run.id} confirmed={confirmedCount} tentative={streams.filter(x => x.status !== 'confirmed' && x.status !== 'cancelled').length} />
           <Link className="btn" href={`${base}/client${sp.brand ? "?brand=" + encodeURIComponent(sp.brand) : ""}`} title="A clean picture of the schedule to send to a client (PNG)">Client view (image)</Link>
           {filtered
