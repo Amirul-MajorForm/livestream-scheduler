@@ -104,7 +104,7 @@ export default function DeviceRulesEditor({ initial, phones, laptops, brands, ro
       </div>
 
       <h3 style={{ marginTop: 14 }}>Brand preferences</h3>
-      <p className="small muted">For some brands, try particular devices first, in order. A choice with a phone and a laptop is used only when both are free; a choice with just a laptop gives that laptop and picks the phone as usual. These win over the login lists above. With <em>Keep these devices for these brands</em> ticked, other brands get those phones and laptops only when nothing else is free (after the spare laptops too), and their phone&ndash;laptop pairing isn&rsquo;t forced on other brands.</p>
+      <p className="small muted">For some brands, try particular devices first, in order. A choice with a phone and a laptop is used only when both are free; a choice with just a laptop gives that laptop and picks the phone as usual. These win over the login lists above. With <em>Keep these devices for these brands</em> ticked, other brands get those phones only when no other suitable phone is free, and those laptops after the other laptops (but before the spare ones, like the Chromebook) and only when no stream of these brands needs them at the same time. Their phone&ndash;laptop pairing isn&rsquo;t forced on other brands.</p>
       <div className="table-wrap">
         <table className="compact dev-rules">
           <thead><tr><th>Brands</th><th>Platform</th><th>Try, in order</th><th></th></tr></thead>

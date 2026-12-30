@@ -147,5 +147,12 @@ test('devices kept for some brands go to other brands only when nothing else is 
   const m = st('MOOM', 'TikTok', 600);
   const c = go([m]).changes[0];
   assert.notEqual(c.phone, 'Phone 6');
-  assert.ok(!['Silver Macbook', 'Pink Macbook'].includes(c.computer!), c.computer);
+  // Three Blackmores Shopee streams at once: the Macbooks (kept ones included) before the Chromebook.
+  const bl = [st('BLACKMORES', 'Shopee', 900), st('BLACKMORES', 'Shopee', 900), st('BLACKMORES', 'Shopee', 900)];
+  const got = go(bl).changes.map(x => x.computer);
+  assert.ok(!got.includes('Chromebook'), got.join());
+  // But a kept laptop isn't taken when a Shiseido stream at the same time needs it.
+  const sh = st('Shiseido Professional', 'Shopee', 1300), b2 = st('BLACKMORES', 'Shopee', 1300, { id: 1 });
+  const r = go([b2, sh]).changes;
+  assert.equal(r.find(x => x.id === sh.id)!.computer, 'Silver Macbook');
 });

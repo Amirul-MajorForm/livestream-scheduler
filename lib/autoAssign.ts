@@ -338,9 +338,14 @@ export function autoAssign(input: AssignInput): AssignResult {
     // A laptop with logins set must be logged in to the brand (TikTok when the stream is on TikTok, else Shopee).
     const ok = (l: string) => { const r = lrule(l); return !r || loggedIn(pf.has('tiktok') ? r.tiktokBrands : r.shopeeBrands, s.brand); };
     const own = (phones.map(p => phoneRule(p).laptop).map(l => laptopNames.get(lc(l))).filter(Boolean) as string[]).filter(l => ok(l) && !reserved(s, 'laptop', l));
-    // Laptops kept for other brands go after everything else, the spare ones included.
+    // Laptops kept for other brands come after the other Macbooks but before the spare laptops (Chromebook),
+    // unless a stream of those brands at the same time still needs one: then they go last.
     const res = (l: string) => reserved(s, 'laptop', l);
-    const lo = [...laptopOrder.filter(l => !res(l)), ...laptopOrder.filter(res)];
+    const wantedElsewhere = (l: string) => live.some(o => o.id !== s.id && o.target && overlap(o, s) && !held.get(o.id)!.computer
+      && !!brandRule(o)?.choices.some(c => lc(c.laptop) === lc(l)));
+    const isSpare = (l: string) => spare.has(lc(l));
+    const lo = [...laptopOrder.filter(l => !isSpare(l) && !res(l)), ...laptopOrder.filter(l => !isSpare(l) && res(l) && !wantedElsewhere(l)),
+      ...laptopOrder.filter(l => isSpare(l) && !res(l)), ...laptopOrder.filter(l => res(l) && (isSpare(l) || wantedElsewhere(l)))];
     // A paired laptop that belongs to a phone in use elsewhere at the time is left for that phone.
     const claimed = (l: string) => live.some(o => o.id !== s.id && overlap(o, s) &&
       held.get(o.id)!.phones.some(p => lc(phoneRule(p).laptop) === lc(l)) && !held.get(o.id)!.computer);
