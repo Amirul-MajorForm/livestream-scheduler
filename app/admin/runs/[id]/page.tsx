@@ -88,7 +88,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   const devicesOf = new Map(deviceRows.map(d => [d.stream_key as string, { phone: d.phone as string, computer: d.computer as string }]));
   const devFor = (x: any) => devicesOf.get(streamKey(x)) || { phone: '', computer: '' };
   const deviceOptions = (kind: 'phone' | 'computer', cur: string) =>
-    [...new Set([...deviceList.filter(d => d.kind === kind).map(d => String(d.name)), ...(cur ? [cur] : [])])].map(d => ({ value: d, label: d }));
+    [...new Set([...deviceList.filter(d => d.kind === kind).map(d => String(d.name)), ...splitDevices(cur)])].map(d => ({ value: d, label: d }));
   const allDevices = [...new Set([...deviceList.map(d => String(d.name)), ...deviceRows.flatMap(d => [d.phone, d.computer]).flatMap(splitDevices)])].sort((a, b) => a.localeCompare(b));
   const brandEdge = await loadBrandColors(streams.map(x => x.brand as string));
   const calColors = Object.fromEntries(Object.entries(brandEdge).map(([b, e]) => [b, tint(e)]));
@@ -617,7 +617,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
                     {(['phone', 'computer'] as const).map(kind => (
                       <td key={kind} className="nw">
                         <PickCell runId={run.id} id={s.id} field={kind} kind="text" value={devFor(s)[kind]} emptyLabel={kind === 'phone' ? 'No phone' : 'No computer'}
-                          options={deviceOptions(kind, devFor(s)[kind])} save={setStreamField} label={`${kind === 'phone' ? 'Phone' : 'Computer'} for ${s.brand} ${fmtDate(s.date)}`} />
+                          options={deviceOptions(kind, devFor(s)[kind])} multi={kind === 'phone'} save={setStreamField} label={`${kind === 'phone' ? 'Phone' : 'Computer'} for ${s.brand} ${fmtDate(s.date)}`} />
                       </td>
                     ))}
                     <td className="nw admin-cell">

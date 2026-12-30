@@ -1370,3 +1370,5 @@ table.freeze6 select { font-size: 12px; padding: 1px 4px; }
 .freeze6 tr:not(.comment-row) > :nth-child(12) { max-width: var(--c12, 112px); overflow: hidden; text-overflow: ellipsis; }
 table.freeze6 .admin-picker { padding: 0 2px; max-width: 100%; overflow: hidden; }
 table.freeze6 th { letter-spacing: .02em; }
+.pick-done { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+.pick-done button { padding: 3px 12px; font-size: 12.5px; }

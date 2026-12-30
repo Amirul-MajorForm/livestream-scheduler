@@ -13,13 +13,15 @@ export type PickOption = { value: string; label: string; color?: string };
  * like the Admin picker: options sorted A–Z, type to filter, click (or Enter) to choose.
  * Saves straight away without reloading the page.
  */
-export default function PickCell({ runId, id, field, value, options, emptyLabel, kind, save, label, extra }: {
+export default function PickCell({ runId, id, field, value, options, emptyLabel, kind, save, label, extra, multi }: {
   runId: number; id: number; field: PickField; value: string; options: PickOption[];
   /** Shown (and offered first) for "none", e.g. "No host". Omit when a value is required. */
   emptyLabel?: string;
   /** How the current value looks: a tinted pill (brand, room), a badge (period) or plain text. */
   kind: 'pill' | 'badge' | 'text';
   save: Save; label: string; extra?: string;
+  /** Tick several (e.g. two phones for TikTok & Shopee): saved as "A, B" when the list closes. */
+  multi?: boolean;
 }) {
   const router = useRouter();
   const [cur, setCur] = useState(value);
@@ -32,6 +34,11 @@ export default function PickCell({ runId, id, field, value, options, emptyLabel,
   const btn = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
+  const split = (v: string) => v.split(',').map(x => x.trim()).filter(Boolean);
+  // Multi: the ticks while the list is open, saved when it closes.
+  const [draft, setDraft] = useState<string[]>([]);
+  const draftRef = useRef<string[] | null>(null);
+  const isOn = (v: string) => multi ? (v ? draft.some(x => x.toLowerCase() === v.toLowerCase()) : !draft.length) : v.toLowerCase() === cur.toLowerCase();
 
   useEffect(() => { setCur(value); }, [value]);
 
@@ -41,13 +48,13 @@ export default function PickCell({ runId, id, field, value, options, emptyLabel,
     ...(emptyLabel && (!needle || emptyLabel.toLowerCase().includes(needle)) ? [{ value: '', label: emptyLabel }] : []),
     ...sorted.filter(o => !needle || o.label.toLowerCase().includes(needle)),
   ];
-  const current = options.find(o => o.value.toLowerCase() === cur.toLowerCase());
+  const current = multi ? undefined : options.find(o => o.value.toLowerCase() === cur.toLowerCase());
 
   useEffect(() => {
     if (!open) return;
     setTimeout(() => search.current?.focus(), 0);
-    const close = (e: Event) => { if (!pop.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) setOpen(false); };
-    const away = () => setOpen(false);
+    const close = (e: Event) => { if (!pop.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) shut(); };
+    const away = () => shut();
     document.addEventListener('mousedown', close);
     window.addEventListener('resize', away);
     document.querySelector('.run-scroll')?.addEventListener('scroll', away);
@@ -56,6 +63,21 @@ export default function PickCell({ runId, id, field, value, options, emptyLabel,
       window.removeEventListener('resize', away); document.querySelector('.run-scroll')?.removeEventListener('scroll', away);
     };
   }, [open]);
+
+  // Closing the list: in multi mode, save the ticks if they changed.
+  function shut() {
+    setOpen(false);
+    const d = draftRef.current;
+    draftRef.current = null;
+    if (multi && d) { const next = d.join(', '); if (next !== split(cur).join(', ')) choose(next); }
+  }
+  const toggle = (v: string) => {
+    const next = !v ? [] : draft.some(x => x.toLowerCase() === v.toLowerCase()) ? draft.filter(x => x.toLowerCase() !== v.toLowerCase()) : [...draft, v];
+    // Keep them in the list's order (e.g. Phone 3, Phone 6).
+    const ordered = sorted.map(o => o.value).filter(x => next.some(n => n.toLowerCase() === x.toLowerCase()));
+    setDraft(ordered); draftRef.current = ordered;
+  };
+  const pickOpt = (v: string) => multi ? toggle(v) : choose(v);
 
   const choose = async (next: string) => {
     setOpen(false);
@@ -85,7 +107,10 @@ export default function PickCell({ runId, id, field, value, options, emptyLabel,
         onClick={() => {
           const r = btn.current!.getBoundingClientRect();
           setPos({ top: Math.min(r.bottom + 4, window.innerHeight - 330), left: Math.min(r.left, window.innerWidth - 250) });
-          setQ(''); setHi(0); setOpen(o => !o);
+          setQ(''); setHi(0);
+          if (open) { shut(); return; }
+          if (multi) { const d = split(cur); setDraft(d); draftRef.current = d; }
+          setOpen(true);
         }}>
         {face}{extra && <span className="small muted"> {extra}</span>}
         <span className="caret" aria-hidden="true">&#9662;</span>
@@ -98,22 +123,24 @@ export default function PickCell({ runId, id, field, value, options, emptyLabel,
             onKeyDown={e => {
               if (e.key === 'ArrowDown') { e.preventDefault(); setHi(h => Math.min(h + 1, list.length - 1)); }
               else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(h - 1, 0)); }
-              else if (e.key === 'Enter') { e.preventDefault(); if (list[hi]) choose(list[hi].value); }
-              else if (e.key === 'Escape') setOpen(false);
+              else if (e.key === 'Enter') { e.preventDefault(); if (list[hi]) pickOpt(list[hi].value); }
+              else if (e.key === 'Escape') shut();
             }} />
           <ul role="listbox">
             {list.map((o, i) => (
-              <li key={o.value || '__none'} role="option" aria-selected={o.value.toLowerCase() === cur.toLowerCase()}>
-                <button type="button" className={'pick-opt' + (i === hi ? ' hi' : '') + (o.value.toLowerCase() === cur.toLowerCase() ? ' on' : '')}
-                  onMouseEnter={() => setHi(i)} onClick={() => choose(o.value)}>
+              <li key={o.value || '__none'} role="option" aria-selected={isOn(o.value)}>
+                <button type="button" className={'pick-opt' + (i === hi ? ' hi' : '') + (isOn(o.value) ? ' on' : '')}
+                  onMouseEnter={() => setHi(i)} onClick={() => pickOpt(o.value)}>
+                  {multi && o.value && <input type="checkbox" readOnly checked={isOn(o.value)} tabIndex={-1} aria-hidden="true" style={{ margin: 0 }} />}
                   {o.color && <span className="pick-dot" style={{ background: o.color }} />}
                   <span className={o.value ? '' : 'muted'}>{o.label}</span>
-                  {o.value.toLowerCase() === cur.toLowerCase() && <span className="pick-check" aria-hidden="true">&#10003;</span>}
+                  {!multi && isOn(o.value) && <span className="pick-check" aria-hidden="true">&#10003;</span>}
                 </button>
               </li>
             ))}
             {!list.length && <li className="small muted" style={{ padding: '4px 2px' }}>No match</li>}
           </ul>
+          {multi && <div className="pick-done"><span className="small muted">Tick one or more</span><button type="button" className="primary" onClick={shut}>Done</button></div>}
         </div>, document.body
       )}
     </>
