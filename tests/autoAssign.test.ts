@@ -109,3 +109,13 @@ test('with logins, a stream only goes on a phone logged in to its brand on that 
   const o = st('OATSIDE', 'TikTok', 900);
   assert.equal(go([o]).changes[0].phone, 'Phone 2');
 });
+
+test('rooms set as needing no devices get no phone or laptop, and lose any they had', () => {
+  const r2 = { ...rules, noDeviceRooms: ['Tanah Merah'] };
+  const a = st('BLACKMORES', 'Shopee', 1200, { room: 'Tanah Merah', roomEditable: false, phone: 'Phone 4', computer: 'Chromebook' });
+  const b = st('MOOM', 'TikTok', 1200);
+  const res = autoAssign({ streams: [a, b], rules: r2, phones, laptops, rooms: rooms.map(name => ({ name, status: 'available' })), hostRooms: new Map(), mode: 'fill' });
+  const ca = res.changes.find(c => c.id === a.id)!;
+  assert.equal(ca.phone, ''); assert.equal(ca.computer, '');
+  assert.ok(res.changes.find(c => c.id === b.id)!.phone);
+});

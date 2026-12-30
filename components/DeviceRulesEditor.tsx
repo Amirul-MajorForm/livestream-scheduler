@@ -119,6 +119,10 @@ export default function DeviceRulesEditor({ initial, phones, laptops, brands, ro
         </div>
       </div>
 
+      <h3 style={{ marginTop: 18 }}>Rooms that don&rsquo;t need a phone or laptop</h3>
+      <p className="small muted">Streams in these rooms get no phone or laptop, and any they already have are taken off so they&rsquo;re free for other streams.</p>
+      <MultiFilter label="Rooms with no phone or laptop" allLabel="None" noun="rooms" options={opts(rooms)} value={rules.noDeviceRooms || []} onChange={v => set({ noDeviceRooms: v })} />
+
       <h3 style={{ marginTop: 18 }}>Rooms</h3>
       <p className="small muted">Rooms are tried in the order on Brands, rooms &amp; team (last-resort rooms last), within the rooms each host may use. Add rules below to limit a brand to some rooms or try one first.</p>
       <div className="table-wrap">

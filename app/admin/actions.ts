@@ -1451,6 +1451,7 @@ export async function saveDeviceRules(f: FormData) {
     shopeeGroups: (Array.isArray(v.shopeeGroups) ? v.shopeeGroups : []).map(list).filter((g: string[]) => g.length > 1),
     roomRules: (Array.isArray(v.roomRules) ? v.roomRules : []).map((r: any) => ({ brand: str(r.brand), platform: ['tiktok', 'shopee'].includes(r.platform) ? r.platform : '', rooms: list(r.rooms), prefer: str(r.prefer) }))
       .filter((r: any) => r.brand && (r.rooms.length || r.prefer)),
+    noDeviceRooms: list(v.noDeviceRooms),
     hostRooms: (Array.isArray(v.hostRooms) ? v.hostRooms : []).map((h: any) => ({ host: str(h.host), room: str(h.room) })).filter((h: any) => h.host && h.room),
   };
   await saveSetting('device_rules', rules, user.id);

@@ -52,6 +52,8 @@ export interface DeviceRules {
   /** Hosts who should get a particular room when it's free (e.g. their own location). */
   hostRooms: { host: string; room: string }[];
   laptopLogins?: LaptopRule[];
+  /** Rooms where streams don't use the studio's phones or laptops (e.g. a brand's own space). */
+  noDeviceRooms?: string[];
 }
 
 /**
@@ -212,6 +214,11 @@ export function autoAssign(input: AssignInput): AssignResult {
     else warnings.push(`${label(s)}: no free room${opts.length < roomOrder.length ? ' it is allowed to use' : ''}.`);
   }
 
+  /* ---- Rooms that don't need a phone or laptop ---- */
+  // Streams there get none, and any already given are taken back so they're free for other streams.
+  const bare = new Set(order.filter(s => { const r = held.get(s.id)!.room; return r && rules.noDeviceRooms?.some(x => lc(x) === lc(r)); }).map(s => s.id));
+  for (const id of bare) { const h = held.get(id)!; h.phones = []; h.computer = ''; }
+
   /* ---- Shopee logins ---- */
   const loginOf = (brand: string) => {
     const g = rules.shopeeGroups.findIndex(gr => gr.some(b => lc(b) === lc(brand)));
@@ -232,7 +239,7 @@ export function autoAssign(input: AssignInput): AssignResult {
   }
 
   /* ---- Phones ---- */
-  const phoneQueue = order.filter(s => redo(s, 'phone'));
+  const phoneQueue = order.filter(s => redo(s, 'phone') && !bare.has(s.id));
   for (const s of phoneQueue) {
     const pf = parsePlatforms(s.platform) || new Set(['tiktok']);
     const need = (['tiktok', 'shopee'] as const).filter(p => pf.has(p));
@@ -280,7 +287,7 @@ export function autoAssign(input: AssignInput): AssignResult {
   /* ---- Laptops ---- */
   const pairedLaptops = rules.phones.map(r => r.laptop).filter(Boolean);
   const laptopOrder = [...new Set([...rules.spareLaptops, ...pairedLaptops, ...input.laptops].map(l => laptopNames.get(lc(l))).filter(Boolean) as string[])];
-  for (const s of order.filter(x => redo(x, 'computer'))) {
+  for (const s of order.filter(x => redo(x, 'computer') && !bare.has(x.id))) {
     const phones = held.get(s.id)!.phones;
     const free = (l: string) => !busy(s, h => lc(h.computer) === lc(l));
     const pf = parsePlatforms(s.platform) || new Set(['tiktok']);
@@ -302,8 +309,8 @@ export function autoAssign(input: AssignInput): AssignResult {
   for (const s of order) {
     const h = held.get(s.id)!, c: AssignChange = { id: s.id };
     const phone = h.phones.join(', ');
-    if (redo(s, 'phone') && phone !== s.phone) c.phone = phone;
-    if (redo(s, 'computer') && h.computer !== s.computer) c.computer = h.computer;
+    if ((redo(s, 'phone') || bare.has(s.id)) && phone !== s.phone) c.phone = phone;
+    if ((redo(s, 'computer') || bare.has(s.id)) && h.computer !== s.computer) c.computer = h.computer;
     if (redo(s, 'room') && h.room !== s.room) c.room = h.room;
     if (Object.keys(c).length > 1) changes.push(c);
   }
