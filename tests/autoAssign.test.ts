@@ -156,3 +156,10 @@ test('devices kept for some brands go to other brands only when nothing else is 
   const r = go([b2, sh]).changes;
   assert.equal(r.find(x => x.id === sh.id)!.computer, 'Silver Macbook');
 });
+
+test('with no spare laptops set, the Chromebook still comes after the Macbooks', () => {
+  const r2 = { ...rules, spareLaptops: [], phones: rules.phones.map(p => ({ ...p, laptop: '' })) };
+  const go = (streams: AssignStream[]) => autoAssign({ streams, rules: r2, phones, laptops: ['Chromebook', 'Pink Macbook', 'Silver Macbook'], rooms: rooms.map(name => ({ name, status: 'available' })), hostRooms: new Map(), mode: 'fill' });
+  const got = go([st('BLACKMORES', 'Shopee', 900), st('MOOM', 'TikTok', 900)]).changes.map(x => x.computer);
+  assert.ok(!got.includes('Chromebook'), got.join());
+});

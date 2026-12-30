@@ -144,6 +144,7 @@ export default function DeviceRulesEditor({ initial, phones, laptops, brands, ro
           <h3>Spare laptops</h3>
           <p className="small muted">Used last, in this order, only when no other laptop is free (e.g. the Chromebook). Every other laptop is tried first.</p>
           <MultiFilter label="Spare laptops" allLabel="None" noun="laptops" options={opts(laptops)} value={rules.spareLaptops} onChange={v => set({ spareLaptops: v })} />
+          {!rules.spareLaptops.length && laptops.some(l => /chrome\s*book/i.test(l)) && <p className="small muted" style={{ margin: '4px 0 0' }}>None picked, so the Chromebook is treated as the spare.</p>}
         </div>
         <div>
           <h3>Shared Shopee logins</h3>
