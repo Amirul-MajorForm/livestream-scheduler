@@ -317,7 +317,10 @@ export function autoAssign(input: AssignInput): AssignResult {
 
   /* ---- Laptops ---- */
   const pairedLaptops = rules.phones.map(r => r.laptop).filter(Boolean);
-  const laptopOrder = [...new Set([...rules.spareLaptops, ...pairedLaptops, ...input.laptops].map(l => laptopNames.get(lc(l))).filter(Boolean) as string[])];
+  // Spare laptops (e.g. the Chromebook) go last: every other laptop free at the time is tried first.
+  const spare = new Set(rules.spareLaptops.map(lc));
+  const laptopOrder = [...new Set([...pairedLaptops, ...input.laptops].filter(l => !spare.has(lc(l))).concat(rules.spareLaptops)
+    .map(l => laptopNames.get(lc(l))).filter(Boolean) as string[])];
   for (const s of order.filter(x => redo(x, 'computer') && !bare.has(x.id))) {
     const phones = held.get(s.id)!.phones;
     const free = (l: string) => !busy(s, h => lc(h.computer) === lc(l));

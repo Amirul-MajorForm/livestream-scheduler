@@ -132,3 +132,9 @@ test('brand device preference: phone 6 + silver first, then the pink laptop', ()
   assert.notEqual(by.get(b.id)!.phone, 'Phone 6'); assert.equal(by.get(b.id)!.computer, 'Pink Macbook');
   assert.ok(!res.warnings.some(w => /Phone 6 isn’t logged in/.test(w)));
 });
+
+test('macbooks are used before the spare chromebook', () => {
+  const s1 = st('BLACKMORES', 'Shopee', 600);
+  const r = autoAssign({ streams: [s1], rules, phones, laptops, rooms: rooms.map(name => ({ name, status: 'available' })), hostRooms: new Map(), mode: 'fill' });
+  assert.notEqual(r.changes[0].computer, 'Chromebook');
+});

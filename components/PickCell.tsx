@@ -75,11 +75,12 @@ export default function PickCell({ runId, id, field, value, options, emptyLabel,
       ? <span className="brand-pill" style={current?.color ? ({ '--bc': current.color } as React.CSSProperties) : undefined}>{shown}</span>
       : kind === 'badge'
         ? <span className={'badge ' + (cur === 'MEGA' ? 'mega' : '')}>{shown}</span>
-        : <span>{shown}</span>;
+        : <span className="pick-text">{shown}</span>;
 
   return (
     <>
       <button ref={btn} type="button" className={'pick-cell' + (cur ? '' : ' empty') + (busy ? ' busy' : '')} aria-label={label} aria-expanded={open}
+        title={cur ? String(shown) + (extra ? ' ' + extra : '') : undefined}
         aria-haspopup="listbox"
         onClick={() => {
           const r = btn.current!.getBoundingClientRect();

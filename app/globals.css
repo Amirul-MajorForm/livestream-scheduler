@@ -761,12 +761,12 @@ td .down { color: var(--bad); font-weight: 600; }
 .run-scroll { max-height: calc(100vh - 190px); }
 /* Column widths: --cN set by dragging (ColumnWidths); the first four have tight defaults and are frozen. */
 .freeze6 tr:not(.comment-row) > :nth-child(-n+6) { position: sticky; z-index: 2; background: var(--surface); overflow: hidden; text-overflow: ellipsis; }
-.freeze6 tr:not(.comment-row) > :nth-child(1) { width: var(--c1, 114px); min-width: var(--c1, 114px); max-width: var(--c1, 114px); left: var(--l1, 0px); }
-.freeze6 tr:not(.comment-row) > :nth-child(2) { width: var(--c2, 72px); min-width: var(--c2, 72px); max-width: var(--c2, 72px); left: var(--l2, 0px); }
-.freeze6 tr:not(.comment-row) > :nth-child(3) { width: var(--c3, 66px); min-width: var(--c3, 66px); max-width: var(--c3, 66px); left: var(--l3, 0px); }
-.freeze6 tr:not(.comment-row) > :nth-child(4) { width: var(--c4, 72px); min-width: var(--c4, 72px); max-width: var(--c4, 72px); left: var(--l4, 0px); }
-.freeze6 tr:not(.comment-row) > :nth-child(5) { width: var(--c5, 112px); min-width: var(--c5, 112px); max-width: var(--c5, 112px); left: var(--l5, 0px); }
-.freeze6 tr:not(.comment-row) > :nth-child(6) { width: var(--c6, 146px); min-width: var(--c6, 146px); max-width: var(--c6, 146px); left: var(--l6, 0px); }
+.freeze6 tr:not(.comment-row) > :nth-child(1) { width: var(--c1, 92px); min-width: var(--c1, 92px); max-width: var(--c1, 92px); left: var(--l1, 0px); }
+.freeze6 tr:not(.comment-row) > :nth-child(2) { width: var(--c2, 54px); min-width: var(--c2, 54px); max-width: var(--c2, 54px); left: var(--l2, 0px); }
+.freeze6 tr:not(.comment-row) > :nth-child(3) { width: var(--c3, 54px); min-width: var(--c3, 54px); max-width: var(--c3, 54px); left: var(--l3, 0px); }
+.freeze6 tr:not(.comment-row) > :nth-child(4) { width: var(--c4, 46px); min-width: var(--c4, 46px); max-width: var(--c4, 46px); left: var(--l4, 0px); }
+.freeze6 tr:not(.comment-row) > :nth-child(5) { width: var(--c5, 86px); min-width: var(--c5, 86px); max-width: var(--c5, 86px); left: var(--l5, 0px); }
+.freeze6 tr:not(.comment-row) > :nth-child(6) { width: var(--c6, 126px); min-width: var(--c6, 126px); max-width: var(--c6, 126px); left: var(--l6, 0px); }
 .freeze6 tr:not(.comment-row) > :nth-child(7) { min-width: var(--c7, 0); max-width: var(--c7, none); overflow: hidden; text-overflow: ellipsis; }
 .freeze6 tr:not(.comment-row) > :nth-child(8) { min-width: var(--c8, 0); max-width: var(--c8, none); overflow: hidden; text-overflow: ellipsis; }
 .freeze6 tr:not(.comment-row) > :nth-child(9) { min-width: var(--c9, 0); max-width: var(--c9, none); overflow: hidden; text-overflow: ellipsis; }
@@ -1347,3 +1347,26 @@ tr.fx-row:hover td { background: var(--warn-bg); }
 .fold-body > table { width: auto; min-width: 480px; }
 .rules-doc-inline { margin: 4px 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
 .rules-doc-inline ul { padding-left: 20px; line-height: 1.55; }
+
+/* Schedule table: tight rows and columns so it fits up to Admin at 100% zoom on a laptop */
+table.freeze6 td, table.freeze6 th { padding: 2px 5px; font-size: 12.5px; line-height: 1.25; }
+table.freeze6 th { padding: 5px 5px; font-size: 10.5px; }
+table.freeze6 .pick-cell { padding: 0 2px; gap: 2px; min-width: 0; }
+table.freeze6 .pick-cell .caret { font-size: 9px; padding: 0 1px; }
+table.freeze6 .brand-pill, table.freeze6 .room-pill, table.freeze6 .person-pill { padding: 0 6px 0 5px; gap: 4px; font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+table.freeze6 .brand-pill, table.freeze6 .room-pill { display: inline-block; }
+table.freeze6 .brand-pill::before, table.freeze6 .room-pill::before { display: inline-block; margin-right: 4px; vertical-align: 1px; }
+table.freeze6 .pick-text, table.freeze6 .pick-cell > span:first-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+table.freeze6 .badge { font-size: 10px; padding: 0 5px; }
+table.freeze6 .pick-empty { font-size: 10.5px !important; padding: 0 6px !important; }
+table.freeze6 .row-cb { margin: 0 4px 0 0; width: 13px; height: 13px; vertical-align: -2px; }
+table.freeze6 select { font-size: 12px; padding: 1px 4px; }
+/* Default widths of the columns after Brand (drag a heading's edge to change) */
+.freeze6 tr:not(.comment-row) > :nth-child(7) { max-width: var(--c7, 120px); }
+.freeze6 tr:not(.comment-row) > :nth-child(8) { max-width: var(--c8, 108px); }
+.freeze6 tr:not(.comment-row) > :nth-child(9) { max-width: var(--c9, 128px); }
+.freeze6 tr:not(.comment-row) > :nth-child(10) { max-width: var(--c10, 116px); }
+.freeze6 tr:not(.comment-row) > :nth-child(11) { max-width: var(--c11, 106px); }
+.freeze6 tr:not(.comment-row) > :nth-child(12) { max-width: var(--c12, 112px); overflow: hidden; text-overflow: ellipsis; }
+table.freeze6 .admin-picker { padding: 0 2px; max-width: 100%; overflow: hidden; }
+table.freeze6 th { letter-spacing: .02em; }

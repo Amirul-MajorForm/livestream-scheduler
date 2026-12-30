@@ -561,13 +561,13 @@ export default async function RunPage({ params, searchParams }: { params: Promis
             minDate={start} maxDate={end} invites={published && gcalConfigured()} />
           <p className="small muted" style={{ margin: '0 0 6px' }}>Tick rows (or the box by Date for all shown) to change any column in bulk (More fields for period, host, brand, time and so on). Drag a heading&rsquo;s edge to resize a column; double-click to reset.</p>
           <div className="table-wrap sticky-matrix run-scroll" data-tour="run-table">
-            <table className="compact one-line freeze6" data-colkey="run-list-v3" data-frozen="6">
+            <table className="compact one-line freeze6" data-colkey="run-list-v4" data-frozen="6">
               <thead>
                 <tr>
                   <SortHeader label="Date" k="date" sort={sort} dir={dir} params={sortParams} before={<SelectAllBox formId="bulk-streams" />}><ColGrip col={1} /></SortHeader>
                   <SortHeader label="Start" k="start" sort={sort} dir={dir} params={sortParams}><ColGrip col={2} /></SortHeader>
                   <SortHeader label="End" k="end" sort={sort} dir={dir} params={sortParams}><ColGrip col={3} /></SortHeader>
-                  <SortHeader label="Hours" k="hours" sort={sort} dir={dir} params={sortParams}><ColGrip col={4} /></SortHeader>
+                  <SortHeader label="Hrs" k="hours" sort={sort} dir={dir} params={sortParams}><ColGrip col={4} /></SortHeader>
                   <SortHeader label="Host" k="host" sort={sort} dir={dir} params={sortParams}><ColGrip col={5} /></SortHeader>
                   <SortHeader label="Brand" k="brand" sort={sort} dir={dir} params={sortParams}><ColGrip col={6} /></SortHeader>
                   <SortHeader label="Period" k="period" sort={sort} dir={dir} params={sortParams}><ColGrip col={7} /></SortHeader>

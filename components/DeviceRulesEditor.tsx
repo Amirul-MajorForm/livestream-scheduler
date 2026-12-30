@@ -139,7 +139,7 @@ export default function DeviceRulesEditor({ initial, phones, laptops, brands, ro
       <div className="grid2" style={{ marginTop: 14 }}>
         <div>
           <h3>Spare laptops</h3>
-          <p className="small muted">Handed out, in this order, when a stream&rsquo;s paired laptop is busy or its phone has none.</p>
+          <p className="small muted">Used last, in this order, only when no other laptop is free (e.g. the Chromebook). Every other laptop is tried first.</p>
           <MultiFilter label="Spare laptops" allLabel="None" noun="laptops" options={opts(laptops)} value={rules.spareLaptops} onChange={v => set({ spareLaptops: v })} />
         </div>
         <div>
