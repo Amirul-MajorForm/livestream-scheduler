@@ -64,3 +64,48 @@ test('fill mode keeps what is set; non-target streams block their devices', () =
   assert.equal(c.computer, 'Silver Macbook');
   assert.notEqual(c.room, 'MajorStudio Window');
 });
+
+/* ---- Logins (which accounts each phone / laptop is logged in to) ---- */
+import { applyLoginList } from '../lib/deviceLogins';
+import { sameBrand } from '../lib/autoAssign';
+
+test('login-list names match the app’s brands', () => {
+  assert.ok(sameBrand('Blackmores', 'BLACKMORES'));
+  assert.ok(sameBrand('Blackmores', 'Blackmores Professional'));
+  assert.ok(sameBrand('The Ordinary SG', 'The Ordinary'));
+  assert.ok(sameBrand('SKP', 'Schwarzkopf Professional'));
+  assert.ok(!sameBrand('MOOM', 'Mentholatum'));
+});
+
+test('the login list fills logins, pairs and flags, and keeps the other rules', () => {
+  const { rules: r, missing } = applyLoginList(rules, phones, laptops, brands);
+  assert.deepEqual(missing, []);
+  const p = (n: string) => r.phones.find(x => x.phone === n)!;
+  assert.deepEqual(p('Phone 3').tiktokBrands, ['Dettol', 'Durex', 'The Ordinary', 'Sebamed']);
+  assert.deepEqual(p('Phone 4').shopeeBrands, ['BLACKMORES', 'Lycocelle']);
+  assert.equal(p('Phone 2').only, true);
+  assert.equal(p('Phone 1').lastResort, true);
+  assert.equal(p('Phone 6').laptop, 'Silver Macbook');
+  assert.equal(r.laptopLogins!.find(l => l.laptop === 'Pink Macbook')!.shopeeBrands.includes('Schwarzkopf Professional'), true);
+  assert.deepEqual(r.roomRules, rules.roomRules);
+});
+
+test('with logins, a stream only goes on a phone logged in to its brand on that platform', () => {
+  const { rules: r } = applyLoginList(rules, phones, laptops, brands);
+  const go = (streams: AssignStream[]) => autoAssign({ streams, rules: r, phones, laptops, rooms: rooms.map(name => ({ name, status: 'available' })), hostRooms: new Map(), mode: 'fill' });
+  // MOOM on TikTok: phones 4, 5, 6 are logged in; Sebamed on Shopee: 5 or 6.
+  const a = st('MOOM', 'TikTok'), b = st('Sebamed', 'Shopee');
+  const res = go([a, b]);
+  const by = new Map(res.changes.map(x => [x.id, x]));
+  assert.match(by.get(a.id)!.phone!, /Phone [456]/);
+  assert.match(by.get(b.id)!.phone!, /Phone [56]/);
+  // Three Sebamed TikTok streams at once: only 3 and 5 are logged in, so the third gets a free phone with a log-in warning (never phone 2).
+  const many = [st('Sebamed', 'TikTok', 600), st('Sebamed', 'TikTok', 600), st('Sebamed', 'TikTok', 600)];
+  const res2 = go(many);
+  const got = res2.changes.map(x => x.phone);
+  assert.ok(!got.some(x => x === 'Phone 2'));
+  assert.ok(res2.warnings.some(w => /isn’t logged in to Sebamed’s TikTok/.test(w)), res2.warnings.join('\n'));
+  // Phone 1 (last resort) only when nothing else logged in is free: Oatside TikTok on its own gets phone 2? No, phone 2 is Oatside-only and logged in.
+  const o = st('OATSIDE', 'TikTok', 900);
+  assert.equal(go([o]).changes[0].phone, 'Phone 2');
+});

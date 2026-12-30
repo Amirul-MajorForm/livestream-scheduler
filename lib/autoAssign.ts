@@ -14,6 +14,22 @@ export interface PhoneRule {
   only: boolean;
   /** Can log in to any brand's Shopee account (the "fluid" Shopee phones). Without it, Shopee only for its own brands. */
   shopee: boolean;
+  /** Accounts this phone is logged in to on TikTok / Shopee. When set, they decide which streams it can take. */
+  tiktokBrands?: string[];
+  shopeeBrands?: string[];
+  /** Only when nothing else is free (e.g. an old phone with a dying battery). */
+  lastResort?: boolean;
+  model?: string;
+  note?: string;
+}
+
+/** A laptop's own logins (OBS / TikTok LIVE Studio, Shopee seller centre). */
+export interface LaptopRule {
+  laptop: string;
+  tiktokBrands: string[];
+  shopeeBrands: string[];
+  model?: string;
+  note?: string;
 }
 
 export interface RoomRule {
@@ -35,7 +51,21 @@ export interface DeviceRules {
   roomRules: RoomRule[];
   /** Hosts who should get a particular room when it's free (e.g. their own location). */
   hostRooms: { host: string; room: string }[];
+  laptopLogins?: LaptopRule[];
 }
+
+/**
+ * Brand names as written on a login list ("Blackmores", "The Ordinary SG", "SKP") against the app's
+ * brands ("Blackmores Professional", "The Ordinary", "Schwarzkopf Professional").
+ */
+const ALIAS: Record<string, string> = { skp: 'schwarzkopf', shd: 'shiseido' };
+export function sameBrand(a: string, b: string) {
+  const n = (x: string) => { const k = lc(x).replace(/\b(sg|my)\b/g, '').replace(/[^a-z0-9]+/g, ''); return ALIAS[k] || k; };
+  const x = n(a), y = n(b);
+  if (!x || !y) return false;
+  return x === y || (Math.min(x.length, y.length) >= 4 && (x.startsWith(y) || y.startsWith(x)));
+}
+export const loggedIn = (list: string[] | undefined, brand: string) => !!list?.some(b => sameBrand(b, brand));
 
 export const EMPTY_RULES: DeviceRules = { phones: [], spareLaptops: [], shopeeGroups: [], roomRules: [], hostRooms: [] };
 
@@ -208,14 +238,19 @@ export function autoAssign(input: AssignInput): AssignResult {
     const need = (['tiktok', 'shopee'] as const).filter(p => pf.has(p));
     const got: string[] = [];
     for (const platform of need) {
-      const cands = phoneOrder.filter(p => {
-        const r = phoneRule(p);
-        const mine = r.brands.some(b => lc(b) === lc(s.brand));
-        if (r.only && !mine) return false;
-        if (platform === 'shopee' && !r.shopee && !mine) return false;
-        if (got.includes(p)) return false;
-        return !busy(s, h => h.phones.some(x => lc(x) === lc(p)));
-      });
+      const hasLogins = (r: PhoneRule) => r.tiktokBrands != null || r.shopeeBrands != null;
+      const can = (r: PhoneRule) => hasLogins(r)
+        ? loggedIn(platform === 'tiktok' ? r.tiktokBrands : r.shopeeBrands, s.brand)
+        : r.brands.some(b => lc(b) === lc(s.brand)) || platform === 'tiktok' || r.shopee;
+      const free = (p: string) => !got.includes(p) && !busy(s, h => h.phones.some(x => lc(x) === lc(p)));
+      const mineOf = (r: PhoneRule) => r.brands.some(b => lc(b) === lc(s.brand)) || loggedIn(r.tiktokBrands, s.brand) || loggedIn(r.shopeeBrands, s.brand);
+      let cands = phoneOrder.filter(p => { const r = phoneRule(p); return free(p) && !(r.only && !mineOf(r)) && can(r); });
+      // Nothing free that's logged in: hand out another free phone and say it needs logging in.
+      let needsLogin = false;
+      if (!cands.length) {
+        cands = phoneOrder.filter(p => { const r = phoneRule(p); return free(p) && !r.only && hasLogins(r); });
+        needsLogin = cands.length > 0;
+      }
       // Same Shopee login earlier that day: keep it on that phone so nobody has to log in again.
       const sameLogin = platform === 'shopee'
         ? live.filter(o => o.date === s.date && o.end_min <= s.start_min && onShopee(o) && loginOf(o.brand) === loginOf(s.brand))
@@ -224,7 +259,8 @@ export function autoAssign(input: AssignInput): AssignResult {
       const score = (p: string) => {
         const r = phoneRule(p);
         let v = 0;
-        if (r.brands.some(b => lc(b) === lc(s.brand))) v += 100;
+        if (r.brands.some(b => lc(b) === lc(s.brand)) || loggedIn(platform === 'tiktok' ? r.tiktokBrands : r.shopeeBrands, s.brand)) v += 100;
+        if (r.lastResort) v -= 80;
         if (sameLogin.some(x => lc(x) === lc(p))) v += 150;
         // TikTok needs its laptop for OBS: prefer a phone whose paired laptop is free.
         if (platform === 'tiktok' && r.laptop && !busy(s, h => lc(h.computer) === lc(r.laptop))) v += 20;
@@ -233,8 +269,10 @@ export function autoAssign(input: AssignInput): AssignResult {
         return v - phoneOrder.indexOf(p) * 0.01;
       };
       const pick = cands.sort((a, b) => score(b) - score(a))[0];
-      if (pick) got.push(pick);
-      else warnings.push(`${label(s)}: no free phone for ${platform === 'tiktok' ? 'TikTok' : 'Shopee'}.`);
+      if (pick) {
+        got.push(pick);
+        if (needsLogin) warnings.push(`${label(s)}: ${pick} isn’t logged in to ${s.brand}’s ${platform === 'tiktok' ? 'TikTok' : 'Shopee'} (no phone that is was free). Log it in before the stream.`);
+      } else warnings.push(`${label(s)}: no free phone for ${platform === 'tiktok' ? 'TikTok' : 'Shopee'}.`);
     }
     held.get(s.id)!.phones = got;
   }
@@ -245,11 +283,17 @@ export function autoAssign(input: AssignInput): AssignResult {
   for (const s of order.filter(x => redo(x, 'computer'))) {
     const phones = held.get(s.id)!.phones;
     const free = (l: string) => !busy(s, h => lc(h.computer) === lc(l));
-    const own = phones.map(p => phoneRule(p).laptop).map(l => laptopNames.get(lc(l))).filter(Boolean) as string[];
+    const pf = parsePlatforms(s.platform) || new Set(['tiktok']);
+    const lrule = (l: string) => rules.laptopLogins?.find(x => lc(x.laptop) === lc(l));
+    // A laptop with logins set must be logged in to the brand (TikTok when the stream is on TikTok, else Shopee).
+    const ok = (l: string) => { const r = lrule(l); return !r || loggedIn(pf.has('tiktok') ? r.tiktokBrands : r.shopeeBrands, s.brand); };
+    const own = (phones.map(p => phoneRule(p).laptop).map(l => laptopNames.get(lc(l))).filter(Boolean) as string[]).filter(ok);
     // A paired laptop that belongs to a phone in use elsewhere at the time is left for that phone.
     const claimed = (l: string) => live.some(o => o.id !== s.id && overlap(o, s) &&
       held.get(o.id)!.phones.some(p => lc(phoneRule(p).laptop) === lc(l)) && !held.get(o.id)!.computer);
-    const pick = own.find(free) || laptopOrder.find(l => free(l) && !claimed(l)) || laptopOrder.find(free);
+    const pick = own.find(free) || laptopOrder.find(l => free(l) && ok(l) && !claimed(l)) || laptopOrder.find(l => free(l) && ok(l))
+      || laptopOrder.find(l => free(l) && !claimed(l)) || laptopOrder.find(free);
+    if (pick && !ok(pick)) warnings.push(`${label(s)}: ${pick} isn’t logged in to ${s.brand}’s ${pf.has('tiktok') ? 'TikTok' : 'Shopee'} (no laptop that is was free). Log it in before the stream.`);
     if (pick) held.get(s.id)!.computer = pick;
     else warnings.push(`${label(s)}: no free laptop.`);
   }

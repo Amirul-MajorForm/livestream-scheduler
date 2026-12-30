@@ -1429,7 +1429,11 @@ export async function saveDeviceRules(f: FormData) {
   const str = (x: unknown) => String(x ?? '').trim().slice(0, 80);
   const list = (x: unknown) => (Array.isArray(x) ? x : []).map(str).filter(Boolean);
   const rules = {
-    phones: (Array.isArray(v.phones) ? v.phones : []).map((p: any) => ({ phone: str(p.phone), laptop: str(p.laptop), brands: list(p.brands), only: !!p.only, shopee: !!p.shopee })).filter((p: any) => p.phone),
+    phones: (Array.isArray(v.phones) ? v.phones : []).map((p: any) => ({ phone: str(p.phone), laptop: str(p.laptop), brands: list(p.brands), only: !!p.only, shopee: !!p.shopee,
+      ...(Array.isArray(p.tiktokBrands) || Array.isArray(p.shopeeBrands) ? { tiktokBrands: list(p.tiktokBrands), shopeeBrands: list(p.shopeeBrands) } : {}),
+      lastResort: !!p.lastResort, model: str(p.model), note: String(p.note ?? '').trim().slice(0, 200) })).filter((p: any) => p.phone),
+    laptopLogins: (Array.isArray(v.laptopLogins) ? v.laptopLogins : []).map((l: any) => ({ laptop: str(l.laptop), tiktokBrands: list(l.tiktokBrands), shopeeBrands: list(l.shopeeBrands),
+      model: str(l.model), note: String(l.note ?? '').trim().slice(0, 200) })).filter((l: any) => l.laptop),
     spareLaptops: list(v.spareLaptops),
     shopeeGroups: (Array.isArray(v.shopeeGroups) ? v.shopeeGroups : []).map(list).filter((g: string[]) => g.length > 1),
     roomRules: (Array.isArray(v.roomRules) ? v.roomRules : []).map((r: any) => ({ brand: str(r.brand), platform: ['tiktok', 'shopee'].includes(r.platform) ? r.platform : '', rooms: list(r.rooms), prefer: str(r.prefer) }))
@@ -1438,6 +1442,18 @@ export async function saveDeviceRules(f: FormData) {
   };
   await saveSetting('device_rules', rules, user.id);
   back('/admin/rules#devices', 'Phone, laptop & room rules saved');
+}
+
+/** Planning rules: fills each phone's and laptop's TikTok / Shopee logins from the studio's login list. */
+export async function applyDeviceLoginList() {
+  const user = await requireAdmin();
+  const { saveSetting } = await import('@/lib/settings');
+  const { loadDeviceRules } = await import('@/lib/deviceRules');
+  const { applyLoginList } = await import('@/lib/deviceLogins');
+  const cfg = await loadDeviceRules();
+  const { rules, missing } = applyLoginList(cfg.rules, cfg.phones, cfg.laptops, cfg.brands);
+  await saveSetting('device_rules', rules, user.id);
+  back('/admin/rules#devices', 'Phone & laptop logins filled in from the login list' + (missing.length ? `. Not in the device list, so skipped: ${missing.join(', ')}` : ''));
 }
 
 /**

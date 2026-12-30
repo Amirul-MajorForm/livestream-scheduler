@@ -2,7 +2,10 @@
 
 import { useState } from 'react';
 import MultiFilter from './MultiFilter';
-import type { DeviceRules, PhoneRule, RoomRule } from '@/lib/autoAssign';
+import type { DeviceRules, PhoneRule, RoomRule, LaptopRule } from '@/lib/autoAssign';
+
+/** The accounts in a login list, spelled out under its dropdown. */
+const Names = ({ list }: { list: string[] }) => list.length > 1 ? <div className="small muted login-names">{list.join(', ')}</div> : null;
 
 /** Edits the phone, laptop and room rules used by "Assign phones & rooms" on a schedule. */
 export default function DeviceRulesEditor({ initial, phones, laptops, brands, rooms, hosts, action, custom, note }: {
@@ -21,7 +24,12 @@ export default function DeviceRulesEditor({ initial, phones, laptops, brands, ro
     ...r.phones.filter(p => phones.includes(p.phone)),
     ...phones.filter(p => !r.phones.some(x => x.phone === p)).map(phone => ({ phone, laptop: '', brands: [], only: false, shopee: true })),
   ];
-  const [rules, setRules] = useState<DeviceRules>({ ...initial, phones: rowsFor(initial) });
+  // Older rules have "brands" + "Any Shopee" instead of logins: start the logins from those.
+  const withLogins = (p: PhoneRule): PhoneRule => p.tiktokBrands != null || p.shopeeBrands != null ? p
+    : { ...p, tiktokBrands: p.brands.length ? p.brands : [], shopeeBrands: p.shopee ? brands : p.brands };
+  const laptopRows = (r: DeviceRules): LaptopRule[] => laptops.map(l => r.laptopLogins?.find(x => x.laptop === l) || { laptop: l, tiktokBrands: [], shopeeBrands: [] });
+  const [rules, setRules] = useState<DeviceRules>({ ...initial, phones: rowsFor(initial).map(withLogins), laptopLogins: laptopRows(initial) });
+  const setLaptop = (i: number, patch: Partial<LaptopRule>) => set({ laptopLogins: rules.laptopLogins!.map((p, j) => j === i ? { ...p, ...patch } : p) });
   const set = (patch: Partial<DeviceRules>) => setRules(r => ({ ...r, ...patch }));
   const setPhone = (i: number, patch: Partial<PhoneRule>) => set({ phones: rules.phones.map((p, j) => j === i ? { ...p, ...patch } : p) });
   const move = (i: number, d: number) => {
@@ -29,6 +37,8 @@ export default function DeviceRulesEditor({ initial, phones, laptops, brands, ro
   };
   const setRoom = (i: number, patch: Partial<RoomRule>) => set({ roomRules: rules.roomRules.map((r, j) => j === i ? { ...r, ...patch } : r) });
   const opts = (xs: string[]) => xs.map(x => ({ value: x, label: x }));
+  // Login lists can name accounts that aren't app brands (e.g. Durex): keep them as options.
+  const loginOpts = (v: string[] | undefined) => opts([...new Set([...brands, ...(v || [])])]);
 
   if (!phones.length) return (
     <p className="muted">Add your phones and laptops under <a href="/admin/settings#devices">Brands, rooms &amp; team → Devices</a> first, then set up their rules here.</p>
@@ -36,14 +46,16 @@ export default function DeviceRulesEditor({ initial, phones, laptops, brands, ro
 
   return (
     <form action={action}>
-      <input type="hidden" name="rules" value={JSON.stringify(rules)} />
+      {/* Laptops with no logins ticked aren't saved, so they stay unrestricted. Phones keep "brands" in step with their logins. */}
+      <input type="hidden" name="rules" value={JSON.stringify({ ...rules,
+        phones: rules.phones.map(p => ({ ...p, brands: [...new Set([...(p.tiktokBrands || []), ...(p.shopeeBrands || [])])] })),
+        laptopLogins: rules.laptopLogins!.filter(l => l.tiktokBrands.length || l.shopeeBrands.length) })} />
 
       <h3>Phones</h3>
-      <p className="small muted">Tried top to bottom when nothing else decides. A phone&rsquo;s <strong>brands</strong> are the accounts it&rsquo;s set up for; it gets those brands first.
-        <strong> Any Shopee</strong> marks the fluid Shopee phones that can log in to any brand&rsquo;s Shopee account (others only do Shopee for their own brands).</p>
+      <p className="small muted">Tried top to bottom when nothing else decides. <strong>TikTok logins</strong> and <strong>Shopee logins</strong> are the accounts each phone is logged in to; a stream only goes on a phone logged in to its brand on that platform.</p>
       <div className="table-wrap">
         <table className="compact dev-rules">
-          <thead><tr><th></th><th>Phone</th><th>Paired laptop (OBS / TikTok LIVE Studio)</th><th>Brands</th><th>Only these brands</th><th>Any Shopee</th></tr></thead>
+          <thead><tr><th></th><th>Phone</th><th>Paired laptop (OBS / TikTok LIVE Studio)</th><th>TikTok logins</th><th>Shopee logins</th><th>Only these brands</th><th>Last resort</th><th>Notes</th></tr></thead>
           <tbody>
             {rules.phones.map((p, i) => (
               <tr key={p.phone}>
@@ -51,16 +63,36 @@ export default function DeviceRulesEditor({ initial, phones, laptops, brands, ro
                   <button type="button" className="link" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">↑</button>
                   <button type="button" className="link" disabled={i === rules.phones.length - 1} onClick={() => move(i, 1)} aria-label="Move down">↓</button>
                 </td>
-                <td><strong>{p.phone}</strong></td>
+                <td><strong>{p.phone}</strong>{p.model && <div className="small muted nw">{p.model}</div>}</td>
                 <td>
                   <select value={p.laptop} onChange={e => setPhone(i, { laptop: e.target.value })}>
                     <option value="">None</option>
                     {laptops.map(l => <option key={l}>{l}</option>)}
                   </select>
                 </td>
-                <td><MultiFilter label={`Brands for ${p.phone}`} allLabel="Any brand" noun="brands" options={opts(brands)} value={p.brands} onChange={v => setPhone(i, { brands: v })} /></td>
-                <td style={{ textAlign: 'center' }}><input type="checkbox" checked={p.only} disabled={!p.brands.length} onChange={e => setPhone(i, { only: e.target.checked })} aria-label={`${p.phone} only for its brands`} /></td>
-                <td style={{ textAlign: 'center' }}><input type="checkbox" checked={p.shopee} onChange={e => setPhone(i, { shopee: e.target.checked })} aria-label={`${p.phone} can log in to any Shopee account`} /></td>
+                <td><MultiFilter label={`TikTok logins on ${p.phone}`} allLabel="None" noun="brands" options={loginOpts(p.tiktokBrands)} value={p.tiktokBrands || []} onChange={v => setPhone(i, { tiktokBrands: v })} /><Names list={p.tiktokBrands || []} /></td>
+                <td><MultiFilter label={`Shopee logins on ${p.phone}`} allLabel="None" noun="brands" options={loginOpts(p.shopeeBrands)} value={p.shopeeBrands || []} onChange={v => setPhone(i, { shopeeBrands: v })} /><Names list={p.shopeeBrands || []} /></td>
+                <td style={{ textAlign: 'center' }}><input type="checkbox" checked={p.only} onChange={e => setPhone(i, { only: e.target.checked })} aria-label={`${p.phone} only for its brands`} /></td>
+                <td style={{ textAlign: 'center' }}><input type="checkbox" checked={!!p.lastResort} onChange={e => setPhone(i, { lastResort: e.target.checked })} aria-label={`${p.phone} last resort`} /></td>
+                <td><input value={p.note || ''} onChange={e => setPhone(i, { note: e.target.value })} placeholder="Notes" aria-label={`Notes for ${p.phone}`} style={{ minWidth: 160 }} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <h3 style={{ marginTop: 14 }}>Laptop logins</h3>
+      <p className="small muted">Accounts each laptop is logged in to (OBS / TikTok LIVE Studio, Shopee). A laptop with logins ticked only goes to those brands; leave both empty for no limit.</p>
+      <div className="table-wrap">
+        <table className="compact dev-rules">
+          <thead><tr><th>Laptop</th><th>TikTok logins</th><th>Shopee logins</th><th>Notes</th></tr></thead>
+          <tbody>
+            {rules.laptopLogins!.map((l, i) => (
+              <tr key={l.laptop}>
+                <td><strong>{l.laptop}</strong>{l.model && <div className="small muted nw">{l.model}</div>}</td>
+                <td><MultiFilter label={`TikTok logins on ${l.laptop}`} allLabel="None" noun="brands" options={loginOpts(l.tiktokBrands)} value={l.tiktokBrands} onChange={v => setLaptop(i, { tiktokBrands: v })} /><Names list={l.tiktokBrands} /></td>
+                <td><MultiFilter label={`Shopee logins on ${l.laptop}`} allLabel="None" noun="brands" options={loginOpts(l.shopeeBrands)} value={l.shopeeBrands} onChange={v => setLaptop(i, { shopeeBrands: v })} /><Names list={l.shopeeBrands} /></td>
+                <td><input value={l.note || ''} onChange={e => setLaptop(i, { note: e.target.value })} placeholder="Notes" aria-label={`Notes for ${l.laptop}`} style={{ minWidth: 200 }} /></td>
               </tr>
             ))}
           </tbody>

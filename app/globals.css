@@ -1326,3 +1326,4 @@ tr.fx-row td { background: color-mix(in srgb, var(--warn-bg) 70%, var(--surface)
 tr.fx-row td:first-child { box-shadow: inset 3px 0 0 #d97706; }
 tr.fx-row:hover td { background: var(--warn-bg); }
 .fx-legend { padding: 1px 8px; border-radius: var(--r-badge); background: var(--warn-bg); border-left: 3px solid #d97706; color: var(--text); cursor: help; }
+.login-names { max-width: 190px; white-space: normal; line-height: 1.3; margin-top: 3px; }
