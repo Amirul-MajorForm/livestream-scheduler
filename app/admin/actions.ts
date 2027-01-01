@@ -282,7 +282,7 @@ export async function updateStream(f: FormData) {
   if (!done.length) back(to, 'That stream is no longer in this version', 'bad');
   const after = await streamRow(Number(n(f, 'id')), Number(runId));
   if (before && after) {
-    await rekey(before.month_id, streamKey(before), streamKey(after));
+    await rekeyStream(runId, before, after);
     await logStream(after.month_id, streamKey(after), runId, 'Edited', describeChange(before, after), user.email);
   }
   back(to + `#s${n(f, 'id')}`, 'Stream updated');
@@ -331,6 +331,24 @@ export async function setStreamAdmins(runId: number, id: number, names: string[]
 }
 
 /**
+ * A stream's key fields changed (date, start, brand, platform or host): its comments, history, admin,
+ * devices and invite follow it, and, in the published version, so do its entered sales and fee.
+ */
+async function rekeyStream(runId: number | string | null, before: any, after: any) {
+  await rekey(before.month_id, streamKey(before), streamKey(after));
+  const saleKey = (x: any) => [String(x.date).slice(0, 10), x.start_min, x.brand, x.platform, x.host_name || ''].join('|');
+  if (runId == null || saleKey(before) === saleKey(after)) return;
+  const pub = await one('SELECT published_run_id FROM months WHERE id = $1', [before.month_id]);
+  if (Number(pub?.published_run_id) !== Number(runId)) return;
+  // Only when no other sales entry already sits on the new key.
+  await query(`UPDATE stream_sales SET date = $7, start_min = $8, brand = $9, platform = $10, host_name = $11, end_min = $12, updated_at = now()
+    WHERE month_id = $1 AND date = $2 AND start_min = $3 AND brand = $4 AND platform = $5 AND host_name = $6
+      AND NOT EXISTS (SELECT 1 FROM stream_sales WHERE month_id = $1 AND date = $7 AND start_min = $8 AND brand = $9 AND platform = $10 AND host_name = $11)`,
+    [before.month_id, String(before.date).slice(0, 10), before.start_min, before.brand, before.platform, before.host_name || '',
+     String(after.date).slice(0, 10), after.start_min, after.brand, after.platform, after.host_name || '', after.end_min]);
+}
+
+/**
  * One cell of the schedule table changed from its dropdown (host, brand, period, platform or room).
  * Works on confirmed streams too (they stay confirmed, but must keep a host). Returns a result instead of reloading.
  */
@@ -375,7 +393,7 @@ export async function setStreamField(runId: number, id: number, field: string, v
   const cols = Object.keys(next);
   await query(`UPDATE scheduled_streams SET ${cols.map((c, i) => `${c} = $${i + 3}`).join(', ')}, edited = TRUE WHERE id = $1 AND run_id = $2`,
     [id, runId, ...cols.map(c => next[c])]);
-  await rekey(before.month_id, streamKey(before), streamKey(after as typeof before));
+  await rekeyStream(runId, before, after as typeof before);
   await logStream(before.month_id, streamKey(after as typeof before), Number(runId), 'Edited', desc, user.email);
   await logActivity(`/admin/runs/${runId}`, `${streamLabel(before)}: ${desc}`, user.email);
   revalidatePath(`/admin/runs/${runId}`);
@@ -438,7 +456,7 @@ async function applyOne(runId: number, streamId: number, to: { date: string; sta
   await query(`UPDATE scheduled_streams SET date = $3, start_min = $4, end_min = $5, room = $6, edited = TRUE WHERE id = $1 AND run_id = $2`,
     [streamId, runId, slot.date, slot.start_min, slot.end_min, slot.room]);
   const after = { ...before, date: slot.date, start_min: slot.start_min, end_min: slot.end_min, room: slot.room };
-  await rekey(before.month_id, streamKey(before), streamKey(after));
+  await rekeyStream(runId, before, after);
   const reason = 'Suggested from past sales: ' + before.brand + (String(before.period).toUpperCase() === 'MEGA' ? ' Mega' : ' BAU') + ' makes about $' + Math.round(slot.gph) + '/h at ' + hhmm(slot.start_min)
     + ' on that day vs $' + Math.round(sg.from.gph) + '/h before (est. +$' + Math.round(slot.gain) + ')';
   await logStream(before.month_id, streamKey(after), runId, 'Edited', describeChange(before, after) + '. ' + reason, author);
@@ -496,7 +514,7 @@ export async function undoSuggestion(f: FormData) {
   await query('UPDATE scheduled_streams SET date = $3, start_min = $4, end_min = $5, room = $6 WHERE id = $1 AND run_id = $2',
     [cur!.id, runId, fromDate, a!.from_start, a!.from_end, a!.from_room]);
   const after = { ...cur!, date: fromDate, start_min: a!.from_start, end_min: a!.from_end, room: a!.from_room };
-  await rekey(cur!.month_id, streamKey(cur!), streamKey(after));
+  await rekeyStream(runId, cur!, after);
   await logStream(cur!.month_id, streamKey(after), runId, 'Edited', describeChange(cur!, after) + '. Undid a suggested move', user.email);
   await query(`INSERT INTO suggestion_actions (run_id, stream_id, action, from_date, from_start, from_end, from_room, to_date, to_start, to_end, to_room, author)
     VALUES ($1,$2,'undone',$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
@@ -708,7 +726,7 @@ export async function bulkEditStreams(f: FormData) {
       await query(`UPDATE scheduled_streams SET date=$3, start_min=$4, end_min=$5, host_id=$6, host_name=$7, brand=$8, period=$9, platform=$10, sale=$11, edited=TRUE
         WHERE run_id=$1 AND id=$2`,
         [runId, r.id, next.date, next.start_min, next.end_min, next.host_id, next.host_name, next.brand, next.period, next.platform, next.sale]);
-      await rekey(r.month_id, streamKey(r), streamKey(next));
+      await rekeyStream(runId, r, next);
       await logStream(r.month_id, streamKey(next), runId, 'Edited', desc + ' (bulk)', user.email);
       Object.assign(r, next);
       changed++;
@@ -1420,7 +1438,7 @@ export async function moveStream(runId: number, id: number, date: string, startM
     [id, runId, date, start, end, room, sale]);
   const after = await streamRow(Number(id), Number(runId));
   if (after) {
-    await rekey(before.month_id, streamKey(before), streamKey(after));
+    await rekeyStream(runId, before, after);
     await logStream(after.month_id, streamKey(after), runId, 'Moved', describeChange(before, after) + ' (dragged on the room calendar)', user.email);
   }
   revalidatePath(`/admin/runs/${runId}`);

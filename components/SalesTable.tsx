@@ -6,6 +6,7 @@ import { MULTI_SEP, splitMulti } from '@/lib/multi';
 import { computeFee, withRecordedFee, withException, money, pctLabel, splitHosts, PAY_STATUSES, type Rate, type FeeResult } from '@/lib/earnings';
 import { fmtRange } from '@/lib/format';
 import PlatformTag from './PlatformTag';
+import PickCell, { type PickField } from './PickCell';
 import BrandPill from './BrandPill';
 
 export interface SalesRowIn {
@@ -53,7 +54,10 @@ export interface SalesFilter { host: string; brand: string; period: string; plat
 /** URL query keys for the filters, so a save brings you back to the same view. */
 export const FILTER_KEYS: Record<keyof SalesFilter, string> = { host: 'sh', brand: 'sb', period: 'pp', platform: 'pf', from: 'df', to: 'dt', pay: 'ps' };
 
-export default function SalesTable({ rows, monthId, returnTo, action, colors, initial, focusId, deleteAction }: {
+export default function SalesTable({ rows, monthId, returnTo, action, colors, initial, focusId, deleteAction, runId, setField }: {
+  /** The published version and the schedule's cell-save action: lets the platform be changed here. */
+  runId?: number;
+  setField?: (runId: number, id: number, field: PickField, value: string) => Promise<{ ok: boolean; error?: string }>;
   /** Deletes a stream (and its sales) from the published schedule. */
   deleteAction?: (f: FormData) => Promise<void>;
   /** A stream to highlight and scroll to (linked from Host payments). */
@@ -299,7 +303,10 @@ export default function SalesTable({ rows, monthId, returnTo, action, colors, in
                   <td className="nw">{r.period === 'MEGA'
                     ? <><span className="badge mega">Mega</span>{r.sale && <span className="small muted"> {r.sale}</span>}</>
                     : <span className="badge">BAU</span>}</td>
-                  <td><PlatformTag platform={r.platform} short /></td>
+                  <td className="nw">{runId && setField
+                    ? <PickCell runId={runId} id={r.id} field="platform" kind="text" value={r.platform} save={setField}
+                        options={['TikTok', 'Shopee', 'TikTok & Shopee'].map(p => ({ value: p, label: p }))} label={`Platform for ${r.brand} ${r.dateLabel}`} />
+                    : <PlatformTag platform={r.platform} short />}</td>
                   <td className="num">
                     <input name={'tt_' + r.id} value={v.tt} onChange={e => set(r.id, 'tt', e.target.value)} inputMode="decimal" className="w-money"
                       disabled={!hasTT && !v.tt} placeholder={hasTT ? '0.00' : '—'} aria-label={`TikTok GMV ${r.brand} ${r.dateLabel}`} />

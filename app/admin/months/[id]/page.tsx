@@ -26,7 +26,7 @@ import { money, splitHosts, whyNoRate } from '@/lib/earnings';
 import { loadPartnerSheets } from '@/lib/partnerSheets';
 import {
   updateMonthRules, addSaleDay, deleteSaleDay, addCommitment, saveCommitments, deleteCommitment,
-  saveSales, removeSale, deleteStreamFromSales, addSaleToSchedule,
+  saveSales, removeSale, deleteStreamFromSales, addSaleToSchedule, setStreamField,
   pushPartnerSheet,
   addPreplanned, deletePreplanned, deletePreplannedMany, updatePreplannedHost, setAvailabilityOpen, setAvailabilityCutoff, runSchedule, deleteMonth, unpublishMonth, deleteRun, deleteRuns,
 } from '../../actions';
@@ -733,6 +733,7 @@ async function SalesTab({ m, sp }: { m: MonthRow; sp: SP }) {
         key={(sp.t || 'sales') + (sp.fs || '')}
         focusId={sp.fs ? Number(sp.fs) : undefined}
         deleteAction={deleteStreamFromSales}
+        runId={m.published_run_id ?? undefined} setField={setStreamField}
         monthId={m.id} returnTo={returnTo} action={saveSales} colors={colors}
         initial={{ host: sp.sh || '', brand: sp.sb || '', period: sp.pp || '', platform: sp.pf || '', from: sp.df || '', to: sp.dt || '', pay: sp.ps || '' }}
         rows={rows.map(r => ({
