@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { splitMulti } from '@/lib/multi';
+import MultiFilter from '@/components/MultiFilter';
 import { loadAnalysis, analysisYears, emptyTotals, addTo, CAMPAIGNS, type Totals, type CampaignType, type AStream } from '@/lib/analysis';
 import { loadBrandColors } from '@/lib/brandPalette';
 import { todayYearMonth } from '@/lib/data';
@@ -52,10 +54,12 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const now = todayYearMonth();
   const years = await analysisYears();
-  // Opens on every year together; pick a single year from the filter.
-  const yearSel: number | 'all' = years.includes(Number(sp.y)) ? Number(sp.y) : 'all';
+  // Opens on every year together; tick one or more years in the filter.
+  const picked = [...new Set(splitMulti(sp.y).map(Number).filter(y => years.includes(y)))].sort((a, b) => a - b);
+  const yearList = picked.length && picked.length < years.length ? picked : years;
+  const yearSel: number[] | 'all' = yearList === years ? 'all' : yearList;
   const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
-  const all = await loadAnalysis(yearSel === 'all' ? years : yearSel != null ? [yearSel] : [], today);
+  const all = await loadAnalysis(yearList, today);
 
   const mf = sp.mf ? Number(sp.mf) : null, mt = sp.mt ? Number(sp.mt) : null;
   const metric = sp.mx === 'fee' || sp.mx === 'streams' ? sp.mx : 'gmv';
@@ -82,7 +86,7 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
   const prev = pmMatch ? { year: Number(pmMatch[1]), month: Number(pmMatch[2]) - 1 }
     : cur.month === 0 ? { year: cur.year - 1, month: 11 } : { year: cur.year, month: cur.month - 1 };
   const trendYears = [...new Set([cur.year, prev.year])];
-  const trendPool = trendYears.every(y => yearSel === 'all' ? years.includes(y) : y === yearSel) && trendYears.every(y => years.includes(y))
+  const trendPool = trendYears.every(y => yearList.includes(y)) && trendYears.every(y => years.includes(y))
     ? all : await loadAnalysis(trendYears.filter(y => years.includes(y)), today);
   const trendList = trendPool.filter(s => (!sp.b || s.brand === sp.b) && (!sp.h || s.hosts.includes(sp.h))
     && (!plat || onPlatform(s, plat)) && (!period || (period === 'mega') === s.mega)).map(s => plat ? platformPart(s, plat) : s);
@@ -164,7 +168,7 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
   }
   const top = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '—';
   const months = [...byMonth.values()].sort((a, b) => a.year - b.year || a.month - b.month);
-  const monthLabel = (m: { year: number; month: number }) => MONTH_NAMES[m.month].slice(0, 3) + (yearSel === 'all' ? ` ${String(m.year).slice(2)}` : '');
+  const monthLabel = (m: { year: number; month: number }) => MONTH_NAMES[m.month].slice(0, 3) + (yearList.length > 1 ? ` ${String(m.year).slice(2)}` : '');
   const hostRows = [...byHost].sort((a, b) => b[1].fee - a[1].fee);
   const brandRows = [...byBrand].sort((a, b) => b[1].gmv - a[1].gmv);
   const gph = (t: Totals) => (t.hours ? t.gmv / t.hours : 0);
@@ -226,10 +230,9 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
 
   const filterForm = (
       <form className="sales-filters" action="/admin/analysis">
-        <select name="y" defaultValue={String(yearSel ?? '')} aria-label="Year">
-          <option value="all">All years{years.length > 1 ? ` (${[...years].sort()[0]}\u2013${[...years].sort().slice(-1)[0]})` : ''}</option>
-          {years.map(y => <option key={y} value={y}>{y}</option>)}
-        </select>
+        <MultiFilter name="y" label="Years" noun="years" keepOrder
+          allLabel={`All years${years.length > 1 ? ` (${[...years].sort()[0]}\u2013${[...years].sort().slice(-1)[0]})` : ''}`}
+          options={[...years].sort((a, b) => b - a).map(y => ({ value: String(y), label: String(y) }))} value={yearSel === 'all' ? [] : yearSel.map(String)} />
         <label className="inline small">Months
           <select name="mf" defaultValue={sp.mf || ''} aria-label="From month"><option value="">Jan</option>{MONTH_NAMES.map((n, i) => <option key={i} value={i}>{n.slice(0, 3)}</option>)}</select>
           to
