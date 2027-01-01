@@ -1380,3 +1380,8 @@ tr.row-flash > td { background: var(--warn-bg, #fff4d6) !important; transition: 
 .admin-not-needed { font-size: 11px; color: var(--text-muted); font-style: italic; }
 .chart-legend span { display: inline-flex; align-items: center; white-space: nowrap; }
 .chart-legend span > svg { width: 22px; height: 8px; flex: none; display: inline-block; margin-right: 6px; }
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+.trend-months { flex-wrap: wrap; max-width: 100%; }
+.trend-months label { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; max-width: 100%; }
+.trend-months select { max-width: 100%; min-width: 0; }
+@media (max-width: 600px) { .trend-controls { flex-wrap: wrap; } .trend-controls .seg { max-width: 100%; overflow-x: auto; } }

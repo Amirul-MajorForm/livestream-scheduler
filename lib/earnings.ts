@@ -177,7 +177,7 @@ export function explainFee(res: FeeResult, s: Pick<SaleInput, 'tiktok_gmv' | 'sh
 }
 
 export const money = (x: number | null | undefined) =>
-  x == null ? '—' : '$' + x.toLocaleString('en-SG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  x == null ? '—' : (Math.round(x * 100) < 0 ? '-$' : '$') + Math.abs(x).toLocaleString('en-SG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const pctLabel = (x: number) => `${Math.round(x * 10000) / 100}%`;
 
 /** "Esther, Naomi" -> ['Esther', 'Naomi']: a stream with several hosts, whose fee is shared equally. */

@@ -268,16 +268,19 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
 
         <div className="card">
           <h2 style={{ marginTop: 0 }}>Month on month</h2>
+          <div className="table-scroll">
           <SortTable initial={{ col: 0, dir: 'asc' }}
             cols={[{ label: 'Month' }, { label: 'Streams', num: true }, { label: 'Hours', num: true }, { label: 'GMV', num: true }, { label: 'Charged', num: true, tip: 'Total charged to the client (talent + agency fees)' },
               { label: 'Talent fees', num: true }, { label: 'Agency fees', num: true, tip: 'Charged \u2212 talent fees' }, { label: 'Margin', num: true, tip: 'Agency fees \u00f7 charged (agency + talent fees)' }, { label: 'Agency / hour', num: true }]}
             rows={months.map(ym => { const a = byMonth.get(ym)!; const p = a.rev - a.pfee; return {
               key: String(ym), sort: [ym, a.streams, a.hours, a.gmv, a.rev, a.pfee, p, a.rev ? p / a.rev : 0, a.phours ? p / a.phours : 0],
               cells: [mLabel(ym), a.streams, r1(a.hours), money(a.gmv), money(a.rev), money(a.pfee), <strong key="p">{money(p)}</strong>, pct(p, a.rev), money(a.phours ? p / a.phours : 0)] }; })} />
+          </div>
         </div>
 
         <div className="card">
           <h2 style={{ marginTop: 0 }}>By client</h2>
+          <div className="table-scroll">
           <SortTable initial={{ col: 4, dir: 'desc' }}
             cols={[{ label: 'Client' }, { label: 'Streams', num: true }, { label: 'Hours', num: true }, { label: 'GMV', num: true }, { label: 'Charged', num: true, tip: 'Total charged to the client (talent + agency fees)' },
               { label: 'Talent fees', num: true }, { label: 'Agency fees', num: true, tip: 'Charged \u2212 talent fees' }, { label: 'Margin', num: true, tip: 'Agency fees \u00f7 charged (agency + talent fees)' }, { label: 'Agency / hour', num: true }, { label: 'Share of agency fees', num: true }]}
@@ -286,6 +289,7 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
               cells: [<Link key="b" href={`/admin/revenue?${new URLSearchParams({ ...(year != null ? { y: String(year) } : {}), b })}`}><BrandPill brand={b} color={colors[b]} /></Link>,
                 a.streams, r1(a.hours), money(a.gmv), money(a.rev), money(a.pfee), <strong key="p">{money(p)}</strong>, pct(p, a.rev), money(a.phours ? p / a.phours : 0), pct(p, profit)]
                 .map((c, i) => (i === 4 && a.missing ? <span key="r" className="tip" data-tip={`${a.missing} stream${a.missing === 1 ? '' : 's'} with no client rate left out`}>{c} *</span> : c)) }; })} />
+          </div>
         </div>
 
         <div className="card">
