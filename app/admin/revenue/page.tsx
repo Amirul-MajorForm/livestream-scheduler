@@ -11,13 +11,15 @@ import SortTable from '@/components/SortTable';
 import BrandPill from '@/components/BrandPill';
 import BarChart from '@/components/BarChart';
 import LineChart from '@/components/LineChart';
+import MultiFilter from '@/components/MultiFilter';
+import { splitMulti } from '@/lib/multi';
 import Flash from '@/components/Flash';
 import ClientRatesTable, { type ClientRateRow } from '@/components/ClientRatesTable';
 import { loadRates } from '@/lib/rates';
 
 export const dynamic = 'force-dynamic';
 
-type SP = { y?: string; mf?: string; mt?: string; b?: string; tab?: string; ok?: string; bad?: string; ar?: string; acm?: string; apm?: string };
+type SP = { y?: string; mf?: string; mt?: string; b?: string; tab?: string; ok?: string; bad?: string; ar?: string; acm?: string; apm?: string; gb?: string; gs?: string };
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const pct = (a: number, b: number) => (b ? `${r1((a / b) * 100)}%` : '—');
 interface Agg { streams: number; hours: number; gmv: number; rev: number; fee: number; missing: number; phours: number }
@@ -146,6 +148,27 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
   const monthOpts: { y: number; m: number }[] = [];
   for (const y of [...years].sort((a, b) => b - a)) for (let m = 11; m >= 0; m--) if (y < ty || (y === ty && m <= tm)) monthOpts.push({ y, m });
   const ymKey = (x: { y: number; m: number }) => `${x.y}-${String(x.m + 1).padStart(2, '0')}`;
+  /* ---- By month chart: its own brand pick and which measures to show ---- */
+  const chartBrandOpts = [...new Set(rows.map(x => x.s.brand))].sort((a, b) => a.localeCompare(b));
+  const gb = splitMulti(sp.gb).filter(b => chartBrandOpts.includes(b));
+  const GS = ['talent', 'agency', 'margin'] as const;
+  const gsPicked = splitMulti(sp.gs).filter(x => (GS as readonly string[]).includes(x));
+  const gs = new Set<string>(gsPicked.length ? gsPicked : GS);
+  const chartMonth = new Map<number, { rev: number; pfee: number }>();
+  for (const x of rows) {
+    if (x.revenue == null || (gb.length && !gb.includes(x.s.brand))) continue;
+    const ym = ymOf(x.s), c = chartMonth.get(ym) ?? { rev: 0, pfee: 0 };
+    c.rev += x.revenue; c.pfee += x.s.fee; chartMonth.set(ym, c);
+  }
+  const chartMonths = [...chartMonth.keys()].sort((a, b) => a - b);
+  const gsLink = (k: string | null) => {
+    // From All, a pill shows just that one; after that pills toggle on and off.
+    const next = k == null ? [] : gs.size === GS.length ? [k] : gs.has(k) ? [...gs].filter(x => x !== k) : [...gs, k];
+    const v = !next.length || next.length === GS.length ? null : GS.filter(x => next.includes(x)).join('|');
+    const u = new URLSearchParams();
+    for (const [kk, vv] of Object.entries({ ...sp, gs: v })) if (vv && !['ok', 'bad'].includes(kk)) u.set(kk, vv);
+    return '/admin/revenue' + (u.toString() ? '?' + u : '') + '#by-month';
+  };
   const link = (patch: Record<string, string | null>) => {
     const u = new URLSearchParams();
     for (const [k, v] of Object.entries({ ...sp, ...patch })) if (v && !['ok', 'bad'].includes(k)) u.set(k, v);
@@ -223,12 +246,26 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
 
       {!rows.length ? <div className="card"><p style={{ margin: 0 }}>No streams with sales match. Enter sales on the Earnings pages, or widen the filters.</p></div> : (<>
         <div className="card">
-          <h2 style={{ marginTop: 0 }}>By month</h2>
-          <BarChart label="Charged to clients by month: talent fees and agency fees, with margin" width={1000} height={240}
-            series={[{ name: 'Talent fees', color: 'var(--chart-one)' }, { name: 'Agency fees', color: 'var(--chart-tt)' }]}
-            line={{ name: 'Margin', color: 'var(--text-primary)', percent: true, values: months.map(ym => { const a = byMonth.get(ym)!; return a.rev ? ((a.rev - a.pfee) / a.rev) * 100 : null; }) }}
-            data={months.map(ym => { const a = byMonth.get(ym)!; return { label: mLabel(ym), values: [a.pfee, Math.max(0, a.rev - a.pfee)],
-              tip: `${MONTH_NAMES[ym % 12]} ${Math.floor(ym / 12)}\nCharged ${money(a.rev)}\nTalent fees ${money(a.pfee)}\nAgency fees ${money(a.rev - a.pfee)} (${pct(a.rev - a.pfee, a.rev)} margin)` }; })} />
+          <div className="chart-head" id="by-month">
+            <h2 style={{ margin: 0 }}>By month</h2>
+            <form action="/admin/revenue#by-month" className="inline chart-opts">
+              {Object.entries(sp).filter(([k, v]) => v && !['gb', 'ok', 'bad'].includes(k)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v as string} />)}
+              <MultiFilter name="gb" label="Brands in the chart" allLabel="All brands" noun="brands" options={chartBrandOpts.map(b => ({ value: b, label: b }))} value={gb} />
+            </form>
+            <div className="seg pills" role="group" aria-label="Show">
+              <Link href={gsLink(null)} className={gs.size === GS.length ? 'on' : ''}>All</Link>
+              {([['talent', 'Talent fees'], ['agency', 'Agency fees'], ['margin', 'Margin']] as const).map(([k, l]) => (
+                <Link key={k} href={gsLink(k)} className={gs.has(k) && gs.size < GS.length ? 'on' : ''} aria-pressed={gs.has(k) && gs.size < GS.length}>{gs.has(k) && gs.size < GS.length ? '\u2713 ' : ''}{l}</Link>
+              ))}
+            </div>
+          </div>
+          <BarChart label="Charged to clients by month" width={1000} height={240}
+            series={[...(gs.has('talent') ? [{ name: 'Talent fees', color: 'var(--chart-one)' }] : []), ...(gs.has('agency') ? [{ name: 'Agency fees', color: 'var(--chart-tt)' }] : [])]}
+            line={gs.has('margin') ? { name: 'Margin', color: 'var(--text-primary)', percent: true, values: chartMonths.map(ym => { const a = chartMonth.get(ym)!; return a.rev ? ((a.rev - a.pfee) / a.rev) * 100 : null; }) } : undefined}
+            data={chartMonths.map(ym => { const a = chartMonth.get(ym)!; return { label: mLabel(ym),
+              values: [...(gs.has('talent') ? [a.pfee] : []), ...(gs.has('agency') ? [Math.max(0, a.rev - a.pfee)] : [])],
+              tip: `${MONTH_NAMES[ym % 12]} ${Math.floor(ym / 12)}${gb.length ? ' \u00b7 ' + (gb.length === 1 ? gb[0] : gb.length + ' brands') : ''}\nCharged ${money(a.rev)}\nTalent fees ${money(a.pfee)}\nAgency fees ${money(a.rev - a.pfee)} (${pct(a.rev - a.pfee, a.rev)} margin)` }; })} />
+          {!chartMonths.length && <p className="small muted">No streams with a client rate for these brands.</p>}
         </div>
 
         <div className="card" id="agency-daily">

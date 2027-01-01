@@ -1387,3 +1387,6 @@ tr.row-flash > td { background: var(--warn-bg, #fff4d6) !important; transition: 
 @media (max-width: 600px) { .trend-controls { flex-wrap: wrap; } .trend-controls .seg { max-width: 100%; overflow-x: auto; } }
 .up-devices { display: block; margin-top: 2px; }
 .up-devices svg { vertical-align: -1px; margin-right: 4px; }
+.chart-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 8px; }
+.chart-head .chart-opts { margin: 0; }
+.chart-head .seg { margin-left: auto; }
