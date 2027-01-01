@@ -4,19 +4,20 @@ import { loadAnalysis, analysisYears, type AStream } from '@/lib/analysis';
 import { loadBrandColors } from '@/lib/brandPalette';
 import { query } from '@/lib/db';
 import { money } from '@/lib/earnings';
-import { MONTH_NAMES, fmtDateTime } from '@/lib/format';
+import { MONTH_NAMES, fmtDate, fmtDateTime } from '@/lib/format';
 import { asRate, clientCharge, type ClientRate } from '@/lib/revenue';
 import { importClientRates } from '../actions';
 import SortTable from '@/components/SortTable';
 import BrandPill from '@/components/BrandPill';
 import BarChart from '@/components/BarChart';
+import LineChart from '@/components/LineChart';
 import Flash from '@/components/Flash';
 import ClientRatesTable, { type ClientRateRow } from '@/components/ClientRatesTable';
 import { loadRates } from '@/lib/rates';
 
 export const dynamic = 'force-dynamic';
 
-type SP = { y?: string; mf?: string; mt?: string; b?: string; tab?: string; ok?: string; bad?: string };
+type SP = { y?: string; mf?: string; mt?: string; b?: string; tab?: string; ok?: string; bad?: string; ar?: string; acm?: string; apm?: string };
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const pct = (a: number, b: number) => (b ? `${r1((a / b) * 100)}%` : '—');
 interface Agg { streams: number; hours: number; gmv: number; rev: number; fee: number; missing: number; phours: number }
@@ -96,6 +97,60 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
   rows.filter(x => x.noFee).forEach(x => noFee.set(x.s.brand, (noFee.get(x.s.brand) ?? 0) + 1));
   rows.filter(x => x.revenue == null && !x.noFee).forEach(x => { const k = `${x.s.brand}${x.s.rateLabel ? ' · ' + x.s.rateLabel : ''}`; missing.set(k, (missing.get(k) ?? 0) + 1); });
   const allBrands = [...new Set(streams.map(s => s.brand))].sort((a, b) => a.localeCompare(b));
+
+  /* ---- Daily agency fees: last 7 / 14 / 30 days or last month (each vs the period before), or month vs month ---- */
+  // Uses every year (not the year/month filters above) and the client filter.
+  const pool = year == null ? streams : await loadAnalysis(years, today);
+  const daily = new Map<string, { fee: number; n: number }>();
+  for (const st of pool) {
+    if (!st.entered || !st.feeKnown || (sp.b && st.brand !== sp.b)) continue;
+    const c = clientCharge(rates, st, st.rateLabel);
+    if (c.revenue == null) continue;
+    const d = daily.get(st.date) ?? { fee: 0, n: 0 };
+    d.fee += c.revenue - st.fee; d.n++; daily.set(st.date, d);
+  }
+  const addDays = (iso: string, n: number) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const daysIn = (y: number, m: number) => new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const isoOf = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const ar = ['7', '14', '30', 'lm', 'mm'].includes(sp.ar || '') ? sp.ar! : '30';
+  const ty = Number(today.slice(0, 4)), tm = Number(today.slice(5, 7)) - 1;
+  const ymParse = (v: string | undefined) => { const m = /^(\d{4})-(\d{2})$/.exec(v || ''); return m ? { y: Number(m[1]), m: Number(m[2]) - 1 } : null; };
+  const lastM = tm === 0 ? { y: ty - 1, m: 11 } : { y: ty, m: tm - 1 };
+  const acm = ymParse(sp.acm) ?? { y: ty, m: tm };
+  const apm = ymParse(sp.apm) ?? (acm.m === 0 ? { y: acm.y - 1, m: 11 } : { y: acm.y, m: acm.m - 1 });
+  // Two lists of dates: the period shown and the one it's compared with (same length, day by day).
+  let curDates: string[], prevDates: string[], curName: string, prevName: string, xLabels: string[];
+  const mName = (x: { y: number; m: number }) => `${MONTH_NAMES[x.m]} ${x.y}`;
+  if (ar === 'lm' || ar === 'mm') {
+    const a = ar === 'lm' ? lastM : acm, b = ar === 'lm' ? (lastM.m === 0 ? { y: lastM.y - 1, m: 11 } : { y: lastM.y, m: lastM.m - 1 }) : apm;
+    const n = Math.max(daysIn(a.y, a.m), daysIn(b.y, b.m));
+    curDates = Array.from({ length: n }, (_, i) => i < daysIn(a.y, a.m) ? isoOf(a.y, a.m, i + 1) : '');
+    prevDates = Array.from({ length: n }, (_, i) => i < daysIn(b.y, b.m) ? isoOf(b.y, b.m, i + 1) : '');
+    curName = mName(a); prevName = mName(b); xLabels = curDates.map((_, i) => String(i + 1));
+  } else {
+    const n = Number(ar);
+    curDates = Array.from({ length: n }, (_, i) => addDays(today, i - n + 1));
+    prevDates = curDates.map(d => addDays(d, -n));
+    curName = `Last ${n} days`; prevName = `The ${n} days before`;
+    xLabels = curDates.map(d => `${Number(d.slice(8, 10))} ${MONTH_NAMES[Number(d.slice(5, 7)) - 1].slice(0, 3)}`);
+  }
+  const val = (d: string) => (!d || d > today ? null : daily.get(d)?.fee ?? 0);
+  const curVals = curDates.map(val), prevVals = prevDates.map(val);
+  const sum = (v: (number | null)[]) => v.reduce<number>((a, x) => a + (x ?? 0), 0);
+  // Month in progress: compare only the days that have happened in both.
+  const upTo = curVals.reduce<number>((a, v, i) => (v != null ? i + 1 : a), 0);
+  const curTot = sum(curVals.slice(0, upTo)), prevTot = sum(prevVals.slice(0, upTo));
+  const chg = prevTot ? Math.round(((curTot - prevTot) / Math.abs(prevTot)) * 100) : null;
+  const dayTip = (d: string, v: number | null) => !d ? 'no such day' : v == null ? `${fmtDate(d)}: not yet` : `${fmtDate(d)}: ${money(v)} (${daily.get(d)?.n ?? 0} stream${daily.get(d)?.n === 1 ? '' : 's'})`;
+  const afTips = curDates.map((d, i) => `${curName}\n${dayTip(d, curVals[i])}\n${prevName}\n${dayTip(prevDates[i], prevVals[i])}`);
+  const monthOpts: { y: number; m: number }[] = [];
+  for (const y of [...years].sort((a, b) => b - a)) for (let m = 11; m >= 0; m--) if (y < ty || (y === ty && m <= tm)) monthOpts.push({ y, m });
+  const ymKey = (x: { y: number; m: number }) => `${x.y}-${String(x.m + 1).padStart(2, '0')}`;
+  const link = (patch: Record<string, string | null>) => {
+    const u = new URLSearchParams();
+    for (const [k, v] of Object.entries({ ...sp, ...patch })) if (v && !['ok', 'bad'].includes(k)) u.set(k, v);
+    return '/admin/revenue' + (u.toString() ? '?' + u : '') + '#agency-daily';
+  };
   const filtered = year != null || mf != null || mt != null || !!sp.b;
 
   return (
@@ -167,20 +222,48 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
       )}
 
       {!rows.length ? <div className="card"><p style={{ margin: 0 }}>No streams with sales match. Enter sales on the Earnings pages, or widen the filters.</p></div> : (<>
-        <div className="grid2">
-          <div className="card">
-            <h2 style={{ marginTop: 0 }}>By month</h2>
-            <BarChart label="Charged to clients by month: talent fees and agency fees"
-              series={[{ name: 'Talent fees', color: 'var(--chart-one)' }, { name: 'Agency fees', color: 'var(--chart-tt)' }]}
-              data={months.map(ym => { const a = byMonth.get(ym)!; return { label: mLabel(ym), values: [a.pfee, Math.max(0, a.rev - a.pfee)],
-                tip: `${MONTH_NAMES[ym % 12]} ${Math.floor(ym / 12)}\nCharged ${money(a.rev)}\nTalent fees ${money(a.pfee)}\nAgency fees ${money(a.rev - a.pfee)} (${pct(a.rev - a.pfee, a.rev)} margin)` }; })} />
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>By month</h2>
+          <BarChart label="Charged to clients by month: talent fees and agency fees, with margin" width={1000} height={240}
+            series={[{ name: 'Talent fees', color: 'var(--chart-one)' }, { name: 'Agency fees', color: 'var(--chart-tt)' }]}
+            line={{ name: 'Margin', color: 'var(--text-primary)', percent: true, values: months.map(ym => { const a = byMonth.get(ym)!; return a.rev ? ((a.rev - a.pfee) / a.rev) * 100 : null; }) }}
+            data={months.map(ym => { const a = byMonth.get(ym)!; return { label: mLabel(ym), values: [a.pfee, Math.max(0, a.rev - a.pfee)],
+              tip: `${MONTH_NAMES[ym % 12]} ${Math.floor(ym / 12)}\nCharged ${money(a.rev)}\nTalent fees ${money(a.pfee)}\nAgency fees ${money(a.rev - a.pfee)} (${pct(a.rev - a.pfee, a.rev)} margin)` }; })} />
+        </div>
+
+        <div className="card" id="agency-daily">
+          <h2 style={{ marginTop: 0 }}>Daily agency fees: {curName} vs {prevName}</h2>
+          <p className="small muted" style={{ margin: '0 0 8px' }}>Agency fees (charged &minus; talent fees) per day{sp.b ? ` for ${sp.b}` : ''}, with the period it&rsquo;s compared with dashed. Uses the client filter, not the year or month filters. Hover a day for both.</p>
+          <div className="trend-controls">
+            <div className="seg" role="tablist" aria-label="Period">
+              {([['7', 'Last 7 days'], ['14', 'Last 14 days'], ['30', 'Last 30 days'], ['lm', 'Last month'], ['mm', 'Month vs month']] as const).map(([k, l]) => (
+                <Link key={k} href={link({ ar: k === '30' ? null : k })} className={ar === k ? 'on' : ''}>{l}</Link>
+              ))}
+            </div>
+            {ar === 'mm' && (
+              <form className="inline trend-months" action="/admin/revenue#agency-daily">
+                {Object.entries(sp).filter(([k, v]) => v && !['acm', 'apm', 'ok', 'bad'].includes(k)).map(([k, v]) => <input key={k} type="hidden" name={k} value={v as string} />)}
+                <label className="small">Month
+                  <select name="acm" defaultValue={ymKey(acm)} aria-label="Month">{monthOpts.map(m => <option key={ymKey(m)} value={ymKey(m)}>{mName(m)}</option>)}</select>
+                </label>
+                <label className="small">compared with
+                  <select name="apm" defaultValue={ymKey(apm)} aria-label="Compare with month">{monthOpts.map(m => <option key={ymKey(m)} value={ymKey(m)}>{mName(m)}</option>)}</select>
+                </label>
+                <button type="submit">Compare</button>
+              </form>
+            )}
           </div>
-          <div className="card">
-            <h2 style={{ marginTop: 0 }}>Agency fees by client</h2>
-            <BarChart label="Agency fees by client" series={[{ name: 'Agency fees', color: 'var(--chart-tt)' }]}
-              data={brandRows.slice(0, 10).map(([b, a]) => ({ label: b.length > 10 ? b.slice(0, 9) + '…' : b, values: [Math.max(0, a.rev - a.pfee)],
-                tip: `${b}\nCharged ${money(a.rev)}\nAgency fees ${money(a.rev - a.pfee)} (${pct(a.rev - a.pfee, a.rev)} margin)` }))} />
-          </div>
+          <p className="trend-mtd">
+            <strong>{upTo < curDates.filter(Boolean).length ? `So far (first ${upTo} day${upTo === 1 ? '' : 's'})` : 'Total'}:</strong>{' '}
+            {curName} {money(curTot)} vs {prevName} {money(prevTot)}
+            {chg != null && <span className={'trend-chg ' + (chg >= 0 ? 'up' : 'down')}> {chg >= 0 ? '\u25B2' : '\u25BC'} {Math.abs(chg)}%</span>}
+          </p>
+          <LineChart label={`Daily agency fees ${curName} vs ${prevName}`} labels={xLabels} tips={afTips}
+            series={[
+              { name: curName, color: '#2563eb', values: curVals },
+              { name: prevName, color: '#d97706', values: prevVals, dashed: true },
+            ]} />
+          <p className="small muted" style={{ margin: '6px 0 0' }}>Streams count once their sales are entered, so recent days can show $0 until they are.</p>
         </div>
 
         <div className="card">

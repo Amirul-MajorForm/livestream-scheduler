@@ -1378,3 +1378,5 @@ table.freeze6 th { letter-spacing: .02em; }
 .clash-list .link { padding: 0; font-size: inherit; }
 tr.row-flash > td { background: var(--warn-bg, #fff4d6) !important; transition: background .3s; }
 .admin-not-needed { font-size: 11px; color: var(--text-muted); font-style: italic; }
+.chart-legend span { display: inline-flex; align-items: center; white-space: nowrap; }
+.chart-legend span > svg { width: 22px; height: 8px; flex: none; display: inline-block; margin-right: 6px; }
