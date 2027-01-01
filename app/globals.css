@@ -1385,3 +1385,5 @@ tr.row-flash > td { background: var(--warn-bg, #fff4d6) !important; transition: 
 .trend-months label { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; max-width: 100%; }
 .trend-months select { max-width: 100%; min-width: 0; }
 @media (max-width: 600px) { .trend-controls { flex-wrap: wrap; } .trend-controls .seg { max-width: 100%; overflow-x: auto; } }
+.up-devices { display: block; margin-top: 2px; }
+.up-devices svg { vertical-align: -1px; margin-right: 4px; }

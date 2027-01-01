@@ -7,6 +7,7 @@ import { splitAdmins } from '@/lib/admins';
 import { todaySG } from '@/lib/availabilityAccess';
 import BrandPill from './BrandPill';
 import PlatformTag from './PlatformTag';
+import { loadDeviceRules } from '@/lib/deviceRules';
 
 const addDays = (iso: string, n: number) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
@@ -14,11 +15,15 @@ const addDays = (iso: string, n: number) => { const d = new Date(iso + 'T00:00:0
 export default async function UpcomingStreams() {
   const today = todaySG(), last = addDays(today, 2);
   const nowMin = (() => { const t = new Date().toLocaleTimeString('en-GB', { timeZone: process.env.APP_TIMEZONE || 'Asia/Singapore', hour12: false }); const [h, m] = t.split(':').map(Number); return h * 60 + m; })();
-  const [streams, admins] = await Promise.all([
+  const [streams, admins, devs, dev] = await Promise.all([
     query(`SELECT s.*, m.id AS month_id FROM scheduled_streams s JOIN months m ON m.published_run_id = s.run_id
       WHERE s.date BETWEEN $1 AND $2 AND s.status <> 'cancelled' ORDER BY s.date, s.start_min, s.brand`, [today, last]),
     query(`SELECT a.month_id, a.stream_key, a.admin FROM stream_admins a`),
+    query(`SELECT month_id, stream_key, phone, computer FROM stream_devices`),
+    loadDeviceRules(),
   ]);
+  const devOf = new Map(devs.map(d => [d.month_id + '#' + d.stream_key, d]));
+  const inRooms = (list: string[] | undefined, room: string) => !!room && !!list?.some(r => r.toLowerCase() === room.toLowerCase());
   const adminOf = new Map(admins.map(a => [a.month_id + '#' + a.stream_key, a.admin as string]));
   const colors = await loadBrandColors(streams.map(s => s.brand));
   const days = [0, 1, 2].map(i => addDays(today, i));
@@ -34,6 +39,10 @@ export default async function UpcomingStreams() {
         {rows.map(s => {
           const state = !isToday ? '' : s.end_min <= nowMin ? 'done' : s.start_min <= nowMin ? 'live' : '';
           const adm = splitAdmins(adminOf.get(s.month_id + '#' + streamKey(s)) || '');
+          const d = devOf.get(s.month_id + '#' + streamKey(s));
+          // Rooms set (on Planning rules) as needing no devices / no admin say nothing about them.
+          const noDev = inRooms(dev.rules.noDeviceRooms, s.room || ''), noAdm = inRooms(dev.rules.noAdminRooms, s.room || '');
+          const devices = noDev ? '' : [d?.phone || 'No phone', d?.computer || 'No laptop'].join(' + ');
           return (
             <li key={s.id} className={state}>
               <Link href={`/admin/runs/${s.run_id}#s${s.id}`} className="up-row">
@@ -42,7 +51,8 @@ export default async function UpcomingStreams() {
                 <span className="up-host">{s.host_name || <em className="bad-text">No host</em>}</span>
                 <PlatformTag platform={s.platform} />
                 <span className="up-meta small muted">
-                  {[s.room || 'Room TBC', s.period === 'MEGA' ? 'MEGA' + (s.sale ? ' ' + s.sale : '') : '', adm.length ? 'Admin: ' + adm.join(', ') : 'No admin'].filter(Boolean).join(' · ')}
+                  {[s.room || 'Room TBC', s.period === 'MEGA' ? 'MEGA' + (s.sale ? ' ' + s.sale : '') : '', adm.length ? 'Admin: ' + adm.join(', ') : noAdm ? '' : 'No admin'].filter(Boolean).join(' · ')}
+                  {devices && <span className="up-devices"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>{devices}</span>}
                 </span>
                 {s.status !== 'confirmed' && <span className="badge warn">Tentative</span>}
               </Link>
