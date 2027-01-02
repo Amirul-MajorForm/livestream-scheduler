@@ -41,7 +41,7 @@
   --setup: #6d28d9;   --setup-bg: #ede9fe;
 
   /* platforms */
-  --tt-bg: #f0f0f0;   --tt-text: #010101;
+  --tt-bg: #dbeafe;   --tt-text: #1d4ed8;
   --sp-bg: #fde9e3;   --sp-text: #c2410c;
 
   /* type */
@@ -99,7 +99,7 @@
   --neutral: #94a3b8; --neutral-bg: rgba(148, 163, 184, 0.15);
   --paused: #fbbf24;
   --setup: #c4b5fd;   --setup-bg: rgba(196, 181, 253, 0.15);
-  --tt-bg: #1f2937;   --tt-text: #f1f5f9;
+  --tt-bg: rgba(59, 130, 246, 0.2); --tt-text: #93c5fd;
   --sp-bg: rgba(238, 77, 45, 0.18); --sp-text: #fca58f;
   color-scheme: dark;
 }
@@ -943,7 +943,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .live-text { color: var(--bad); }
 .bad-text { color: var(--bad); font-style: normal; }
 .months-title { margin: 4px 0 2px; }
-@media (max-width: 640px) { .up-row { grid-template-columns: auto 1fr auto; grid-template-areas: 't t p' 'b h h' 'm m s'; } }
+@media (max-width: 640px) { .up-row { grid-template-columns: auto 1fr auto; grid-template-areas: 't t p' 'b h h' 'm m m' 's s s'; } .up-row .badge { justify-self: start; } }
 
 .avail-updates > ul > li { margin: 8px 0; }
 .avail-updates ul.au-changes { list-style: disc; margin: 3px 0 0; padding-left: 18px; max-height: none; overflow: visible; }
@@ -1385,8 +1385,10 @@ tr.row-flash > td { background: var(--warn-bg, #fff4d6) !important; transition: 
 .trend-months label { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; max-width: 100%; }
 .trend-months select { max-width: 100%; min-width: 0; }
 @media (max-width: 600px) { .trend-controls { flex-wrap: wrap; } .trend-controls .seg { max-width: 100%; overflow-x: auto; } }
-.up-devices { display: block; margin-top: 2px; }
-.up-devices svg { vertical-align: -1px; margin-right: 4px; }
+.up-devices { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; white-space: normal; }
+.dev-pill { display: inline-block; font-size: 11.5px; line-height: 1.6; padding: 0 8px; border-radius: var(--r-badge); background: var(--neutral-bg); color: var(--text-secondary, var(--neutral)); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.dev-pill strong { color: var(--text-primary); font-weight: 700; }
+.dev-pill.missing { background: transparent; border: 1px dashed var(--border, #d4d4d8); color: var(--muted, #888); }
 .chart-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 8px; }
 .chart-head .chart-opts { margin: 0; }
 .chart-head .seg { margin-left: auto; }

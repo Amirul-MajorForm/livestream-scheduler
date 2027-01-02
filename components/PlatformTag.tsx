@@ -1,4 +1,4 @@
-/** Coloured platform tag: TikTok (dark), Shopee (orange), or both for a simultaneous stream. */
+/** Coloured platform tag: TikTok (blue), Shopee (orange), or both for a simultaneous stream. */
 export default function PlatformTag({ platform, short = false }: { platform: string; short?: boolean }) {
   const p = platform.toLowerCase();
   const tt = p.includes('tiktok'), sp = p.includes('shopee');

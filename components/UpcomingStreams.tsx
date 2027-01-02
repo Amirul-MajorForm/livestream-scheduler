@@ -7,6 +7,7 @@ import { splitAdmins } from '@/lib/admins';
 import { todaySG } from '@/lib/availabilityAccess';
 import BrandPill from './BrandPill';
 import PlatformTag from './PlatformTag';
+import DevicePill from './DevicePill';
 import { loadDeviceRules } from '@/lib/deviceRules';
 
 const addDays = (iso: string, n: number) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -42,7 +43,7 @@ export default async function UpcomingStreams() {
           const d = devOf.get(s.month_id + '#' + streamKey(s));
           // Rooms set (on Planning rules) as needing no devices / no admin say nothing about them.
           const noDev = inRooms(dev.rules.noDeviceRooms, s.room || ''), noAdm = inRooms(dev.rules.noAdminRooms, s.room || '');
-          const devices = noDev ? '' : [d?.phone || 'No phone', d?.computer || 'No laptop'].join(' + ');
+          const phones = (d?.phone || '').split(',').map((x: string) => x.trim()).filter(Boolean);
           return (
             <li key={s.id} className={state}>
               <Link href={`/admin/runs/${s.run_id}#s${s.id}`} className="up-row">
@@ -52,7 +53,10 @@ export default async function UpcomingStreams() {
                 <PlatformTag platform={s.platform} />
                 <span className="up-meta small muted">
                   {[s.room || 'Room TBC', s.period === 'MEGA' ? 'MEGA' + (s.sale ? ' ' + s.sale : '') : '', adm.length ? 'Admin: ' + adm.join(', ') : noAdm ? '' : 'No admin'].filter(Boolean).join(' · ')}
-                  {devices && <span className="up-devices"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>{devices}</span>}
+                  {!noDev && <span className="up-devices">
+                    {phones.length ? phones.map((ph: string) => <DevicePill key={ph} name={ph} kind="phone" />) : <DevicePill name="" kind="phone" missing />}
+                    {d?.computer ? <DevicePill name={d.computer} kind="laptop" /> : <DevicePill name="" kind="laptop" missing />}
+                  </span>}
                 </span>
                 {s.status !== 'confirmed' && <span className="badge warn">Tentative</span>}
               </Link>
